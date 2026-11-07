@@ -53,12 +53,16 @@ the right, two buttons on the left, a 160×144 four-shade screen.
   is caught at once: 10 points for one, and each extra turtle in the same
   swing is worth 50% more than the last (two = 25, three = 48). **B** is an
   emergency jump in a random direction.
+- Each level has a 30-second clock. Run out and the turtles win that round.
 - Every so often the ground cracks around you. Leave the circle before it
   opens into a chasm or you fall in. Walking or jumping into an open chasm
-  counts too. Falling in restarts the level and rolls your score back to
-  where the level began.
+  counts too. Falling in (or running out of time) restarts the level and
+  rolls your score back to where the level began.
 - Each chasm spins out an ad for a product nobody wants, which is read aloud.
-  Just the product details, not the whole card.
+  Just the product details, not the whole card. The ad sits in the hole and
+  goes down with it when it closes.
+- The two slanted buttons below the controls restart the level or return to
+  the menu.
 - Clear a level (catch everything) and you can spend points on movement
   speed, net size, or hat size. Hat size does nothing.
 - Higher levels: more turtles, faster, better at avoiding you, less warning

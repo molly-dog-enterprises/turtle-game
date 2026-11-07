@@ -226,9 +226,13 @@ function drawHud(g, best) {
   ctx.fillStyle = P[0];
   ctx.fillRect(0, 0, W, FIELD_TOP);
   text(`L${g.level}`, 2, 3, 3);
-  text(`${g.score}`, 22, 3, 3);
-  text(`T${H.turtles_left(g)}`, 64, 3, 3);
-  text(`HI${best}`, 92, 3, 2);
+  text(`${g.score}`, 18, 3, 3);
+  text(`T${H.turtles_left(g)}`, 50, 3, 3);
+  // the level clock, blinking when it's nearly gone
+  const secs = Math.ceil(g.time_left / 1000);
+  const panic = secs <= 5 && Math.floor(g.time / 250) % 2 === 0;
+  if (!panic) text(`${secs}S`, 70, 3, secs <= 5 ? 2 : 3);
+  text(`HI${best}`, 96, 3, 2);
   // B is lit when the jump is ready
   text('B', 150, 3, g.jump_cool > 0 ? 1 : 3);
   if (g.swing_cool > 0) text('A', 142, 3, 1);
@@ -269,9 +273,15 @@ function drawTitle(g, best) {
 
 function drawDead(g) {
   box(14, 40, 132, 60);
-  centered('YOU FELL IN.', 48, 0, 2);
-  centered('THE AD DID NOT', 66, 0);
-  centered('CARE.', 74, 0);
+  if (g.fell) {
+    centered('YOU FELL IN.', 48, 0, 2);
+    centered('THE AD DID NOT', 66, 0);
+    centered('CARE.', 74, 0);
+  } else {
+    centered("TIME'S UP.", 48, 0, 2);
+    centered('THE TURTLES', 66, 0);
+    centered('OUTLASTED YOU.', 74, 0);
+  }
   centered(`BACK TO ${g.level_start_score} POINTS`, 84, 1);
   if (Math.floor(g.time / 500) % 2 === 0) centered(`A: RETRY LEVEL ${g.level}`, 92, 0);
 }
@@ -339,18 +349,26 @@ function syncAd(g, info) {
     adEl.className = `ad look-${id % 6}`;
     adProduct.textContent = product;
     adTagline.textContent = tagline;
-    // Sits on the hole, but never off the screen or over the HUD.
-    adEl.style.left = `${Math.min(76, Math.max(24, (info[1] / W) * 100))}%`;
-    adEl.style.top = `${Math.min(82, Math.max(26, (info[2] / H_) * 100))}%`;
+    // Sized to sit inside the hole, text scaled with it (cqw = % of screen).
+    const widthCq = ((2 * info[3]) / W) * 100 * 0.92;
+    adEl.style.width = `${widthCq}cqw`;
+    adEl.style.fontSize = `${widthCq * 0.085}cqw`;
+    adEl.style.left = `${(info[1] / W) * 100}%`;
+    adEl.style.top = `${(info[2] / H_) * 100}%`;
     adEl.hidden = false;
     // Just the product details. Not the whole card. We were asked.
     speak(`${product}. ${tagline}`);
-  } else if (id < 0 && shownAdId >= 0 && !adEl.hidden && !adEl.classList.contains('leaving')) {
+  } else if (id >= 0 && info[4] < 600 && !adEl.classList.contains('leaving')) {
+    // The hole closes over the last 600ms and takes the ad down with it.
     adEl.classList.add('leaving');
     adLeaveTimer = setTimeout(() => {
       adEl.hidden = true;
       shownAdId = -1;
-    }, 500);
+    }, 650);
+  } else if (id < 0 && shownAdId >= 0 && !adEl.classList.contains('leaving')) {
+    // Level ended with the hole still open: no ceremony.
+    adEl.hidden = true;
+    shownAdId = -1;
   }
 }
 
@@ -488,6 +506,18 @@ function wireButton(el, fn) {
 }
 wireButton(btnA, pressA);
 wireButton(btnB, pressB);
+
+// The two little system buttons: restart the level, or back to the menu.
+wireButton(document.getElementById('btn-restart'), () => {
+  firstGesture();
+  game = H.restart_level(game);
+  shopCursor = 0;
+});
+wireButton(document.getElementById('btn-menu'), () => {
+  firstGesture();
+  game = H.to_menu(game);
+  shopCursor = 0;
+});
 
 window.addEventListener('keydown', (e) => {
   if (e.repeat) return;

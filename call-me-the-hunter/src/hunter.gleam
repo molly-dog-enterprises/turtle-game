@@ -147,6 +147,10 @@ pub type Game {
     pop_left: Float,
     /// ms elapsed this level, for animation
     time: Float,
+    /// ms left on the level clock
+    time_left: Float,
+    /// how the last level ended: fell in a chasm, or ran out of time
+    fell: Bool,
     seq: Int,
   )
 }
@@ -182,6 +186,8 @@ pub fn new_game() -> Game {
     pop_y: 0.0,
     pop_left: 0.0,
     time: 0.0,
+    time_left: 0.0,
+    fell: False,
     seq: 0,
   )
 }
@@ -242,6 +248,19 @@ pub fn cost(g: Game, item: Int) -> Int {
   }
 }
 
+/// System button: play the current level again from its starting score.
+pub fn restart_level(g: Game) -> Game {
+  case g.phase {
+    Title -> g
+    _ -> start_level(Game(..g, score: g.level_start_score))
+  }
+}
+
+/// System button: back to the title. Everything goes.
+pub fn to_menu(_g: Game) -> Game {
+  new_game()
+}
+
 pub fn next_level(g: Game) -> Game {
   case g.phase {
     LevelClear -> start_level(Game(..g, level: g.level + 1))
@@ -256,6 +275,7 @@ pub fn tick(g: Game, dt: Float) -> Game {
     Playing ->
       g
       |> tick_timers(dt)
+      |> tick_clock(dt)
       |> move_hunter(dt)
       |> move_turtles(dt)
       |> tick_quake(dt)
@@ -336,8 +356,24 @@ fn start_level(g: Game) -> Game {
     quake_timer: quake_interval(g.level) +. 2500.0,
     pop_left: 0.0,
     time: 0.0,
+    time_left: level_ms(g),
     seq: seq,
   )
+}
+
+/// Thirty seconds a level. A bigger hat buys 10% more per size — which the
+/// shop will keep insisting does nothing.
+fn level_ms(g: Game) -> Float {
+  30_000.0 *. { 1.0 +. 0.1 *. int.to_float(g.hat_lvl) }
+}
+
+fn tick_clock(g: Game, dt: Float) -> Game {
+  case g.phase, g.time_left -. dt <=. 0.0 {
+    Playing, True ->
+      Game(..g, phase: Dead, fell: False, time_left: 0.0, ix: 0.0, iy: 0.0)
+    Playing, False -> Game(..g, time_left: g.time_left -. dt)
+    _, _ -> g
+  }
 }
 
 fn spawn_turtles(n: Int, seq: Int) -> #(List(Turtle), Int) {
@@ -515,7 +551,7 @@ fn jump(g: Game, tries: Int) -> Game {
 }
 
 fn fall_in(g: Game) -> Game {
-  Game(..g, phase: Dead, ix: 0.0, iy: 0.0)
+  Game(..g, phase: Dead, fell: True, ix: 0.0, iy: 0.0)
 }
 
 // ---------------------------------------------------------------------------
@@ -631,9 +667,9 @@ fn start_warning(g: Game) -> Game {
   let r = chasm_radius(g.level)
   let angle = random() *. 2.0 *. pi
   let off = random() *. r *. 0.5
-  let cx = clamp(g.hx +. cos(angle) *. off, r *. 0.5, screen_w -. r *. 0.5)
-  let cy =
-    clamp(g.hy +. sin(angle) *. off, field_top +. r *. 0.5, screen_h -. r *. 0.5)
+  // Whole circle on the field, so the HUD never hides part of the danger.
+  let cx = clamp(g.hx +. cos(angle) *. off, r, screen_w -. r)
+  let cy = clamp(g.hy +. sin(angle) *. off, field_top +. r, screen_h -. r)
   Game(..g, quake: Warning(cx, cy, r, warn_ms(g.level)))
 }
 

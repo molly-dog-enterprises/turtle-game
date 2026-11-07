@@ -139,7 +139,7 @@ export const Rock$Rock$h = (value) => value.h;
 export const Rock$Rock$3 = (value) => value.h;
 
 export class Game extends $CustomType {
-  constructor(phase, level, score, level_start_score, hx, hy, fx, fy, ix, iy, swing, swing_cool, jump_cool, speed_lvl, net_lvl, hat_lvl, turtles, rocks, quake, quake_timer, pop, pop_x, pop_y, pop_left, time, seq) {
+  constructor(phase, level, score, level_start_score, hx, hy, fx, fy, ix, iy, swing, swing_cool, jump_cool, speed_lvl, net_lvl, hat_lvl, turtles, rocks, quake, quake_timer, pop, pop_x, pop_y, pop_left, time, time_left, fell, seq) {
     super();
     this.phase = phase;
     this.level = level;
@@ -166,10 +166,12 @@ export class Game extends $CustomType {
     this.pop_y = pop_y;
     this.pop_left = pop_left;
     this.time = time;
+    this.time_left = time_left;
+    this.fell = fell;
     this.seq = seq;
   }
 }
-export const Game$Game = (phase, level, score, level_start_score, hx, hy, fx, fy, ix, iy, swing, swing_cool, jump_cool, speed_lvl, net_lvl, hat_lvl, turtles, rocks, quake, quake_timer, pop, pop_x, pop_y, pop_left, time, seq) =>
+export const Game$Game = (phase, level, score, level_start_score, hx, hy, fx, fy, ix, iy, swing, swing_cool, jump_cool, speed_lvl, net_lvl, hat_lvl, turtles, rocks, quake, quake_timer, pop, pop_x, pop_y, pop_left, time, time_left, fell, seq) =>
   new Game(phase,
   level,
   score,
@@ -195,6 +197,8 @@ export const Game$Game = (phase, level, score, level_start_score, hx, hy, fx, fy
   pop_y,
   pop_left,
   time,
+  time_left,
+  fell,
   seq);
 export const Game$isGame = (value) => value instanceof Game;
 export const Game$Game$phase = (value) => value.phase;
@@ -247,8 +251,12 @@ export const Game$Game$pop_left = (value) => value.pop_left;
 export const Game$Game$23 = (value) => value.pop_left;
 export const Game$Game$time = (value) => value.time;
 export const Game$Game$24 = (value) => value.time;
+export const Game$Game$time_left = (value) => value.time_left;
+export const Game$Game$25 = (value) => value.time_left;
+export const Game$Game$fell = (value) => value.fell;
+export const Game$Game$26 = (value) => value.fell;
 export const Game$Game$seq = (value) => value.seq;
-export const Game$Game$25 = (value) => value.seq;
+export const Game$Game$27 = (value) => value.seq;
 
 export const screen_h = 144.0;
 
@@ -304,6 +312,8 @@ export function new_game() {
     0.0,
     0.0,
     0.0,
+    0.0,
+    false,
     0,
   );
 }
@@ -338,8 +348,20 @@ export function set_input(g, x, y) {
     g.pop_y,
     g.pop_left,
     g.time,
+    g.time_left,
+    g.fell,
     g.seq,
   );
+}
+
+/**
+ * Thirty seconds a level. A bigger hat buys 10% more per size — which the
+ * shop will keep insisting does nothing.
+ * 
+ * @ignore
+ */
+function level_ms(g) {
+  return 30000.0 * (1.0 + (0.1 * $int.to_float(g.hat_lvl)));
 }
 
 function quake_interval(level) {
@@ -418,6 +440,8 @@ function start_level(g) {
     g.pop_y,
     0.0,
     0.0,
+    level_ms(g),
+    g.fell,
     seq,
   );
 }
@@ -505,6 +529,8 @@ function swing_net(g) {
       g.pop_y,
       g.pop_left,
       g.time,
+      g.time_left,
+      g.fell,
       g.seq,
     );
     let $2 = $list.length(caught);
@@ -539,6 +565,8 @@ function swing_net(g) {
         ny,
         900.0,
         g$1.time,
+        g$1.time_left,
+        g$1.fell,
         g$1.seq,
       );
       if (free instanceof $Empty) {
@@ -568,6 +596,8 @@ function swing_net(g) {
           g$2.pop_y,
           g$2.pop_left,
           g$2.time,
+          g$2.time_left,
+          g$2.fell,
           g$2.seq,
         );
       } else {
@@ -614,6 +644,8 @@ export function press_a(g) {
         g.pop_y,
         g.pop_left,
         g.time,
+        g.time_left,
+        g.fell,
         g.seq,
       ),
     );
@@ -649,6 +681,8 @@ function fall_in(g) {
     g.pop_y,
     g.pop_left,
     g.time,
+    g.time_left,
+    true,
     g.seq,
   );
 }
@@ -733,6 +767,8 @@ function jump(loop$g, loop$tries) {
           g.pop_y,
           g.pop_left,
           g.time,
+          g.time_left,
+          g.fell,
           g.seq,
         );
         let $2 = in_open_chasm(g$1, lx, ly);
@@ -814,6 +850,8 @@ export function buy(g, item) {
       g.pop_y,
       g.pop_left,
       g.time,
+      g.time_left,
+      g.fell,
       g.seq,
     );
     if (item === 1) {
@@ -843,6 +881,8 @@ export function buy(g, item) {
         g$1.pop_y,
         g$1.pop_left,
         g$1.time,
+        g$1.time_left,
+        g$1.fell,
         g$1.seq,
       );
     } else if (item === 2) {
@@ -872,6 +912,8 @@ export function buy(g, item) {
         g$1.pop_y,
         g$1.pop_left,
         g$1.time,
+        g$1.time_left,
+        g$1.fell,
         g$1.seq,
       );
     } else {
@@ -901,12 +943,64 @@ export function buy(g, item) {
         g$1.pop_y,
         g$1.pop_left,
         g$1.time,
+        g$1.time_left,
+        g$1.fell,
         g$1.seq,
       );
     }
   } else {
     return g;
   }
+}
+
+/**
+ * System button: play the current level again from its starting score.
+ */
+export function restart_level(g) {
+  let $ = g.phase;
+  if ($ instanceof Title) {
+    return g;
+  } else {
+    return start_level(
+      new Game(
+        g.phase,
+        g.level,
+        g.level_start_score,
+        g.level_start_score,
+        g.hx,
+        g.hy,
+        g.fx,
+        g.fy,
+        g.ix,
+        g.iy,
+        g.swing,
+        g.swing_cool,
+        g.jump_cool,
+        g.speed_lvl,
+        g.net_lvl,
+        g.hat_lvl,
+        g.turtles,
+        g.rocks,
+        g.quake,
+        g.quake_timer,
+        g.pop,
+        g.pop_x,
+        g.pop_y,
+        g.pop_left,
+        g.time,
+        g.time_left,
+        g.fell,
+        g.seq,
+      ),
+    );
+  }
+}
+
+/**
+ * System button: back to the title. Everything goes.
+ */
+export function to_menu(_) {
+  return new_game();
 }
 
 export function next_level(g) {
@@ -939,6 +1033,8 @@ export function next_level(g) {
         g.pop_y,
         g.pop_left,
         g.time,
+        g.time_left,
+        g.fell,
         g.seq,
       ),
     );
@@ -1019,6 +1115,8 @@ function open_chasm(g, cx, cy, r) {
     g.pop_y,
     g.pop_left,
     g.time,
+    g.time_left,
+    g.fell,
     g.seq + 1,
   );
   let $1 = dist(g$1.hx, g$1.hy, cx, cy) < r;
@@ -1053,6 +1151,8 @@ function open_chasm(g, cx, cy, r) {
         g$1.pop_y,
         g$1.pop_left,
         g$1.time,
+        g$1.time_left,
+        g$1.fell,
         g$1.seq,
       );
     } else {
@@ -1078,12 +1178,8 @@ function start_warning(g) {
   let r = chasm_radius(g.level);
   let angle = (random() * 2.0) * pi;
   let off = (random() * r) * 0.5;
-  let cx = clamp(g.hx + (cos(angle) * off), r * 0.5, screen_w - (r * 0.5));
-  let cy = clamp(
-    g.hy + (sin(angle) * off),
-    field_top + (r * 0.5),
-    screen_h - (r * 0.5),
-  );
+  let cx = clamp(g.hx + (cos(angle) * off), r, screen_w - r);
+  let cy = clamp(g.hy + (sin(angle) * off), field_top + r, screen_h - r);
   return new Game(
     g.phase,
     g.level,
@@ -1110,6 +1206,8 @@ function start_warning(g) {
     g.pop_y,
     g.pop_left,
     g.time,
+    g.time_left,
+    g.fell,
     g.seq,
   );
 }
@@ -1147,6 +1245,8 @@ function tick_quake(g, dt) {
         g.pop_y,
         g.pop_left,
         g.time,
+        g.time_left,
+        g.fell,
         g.seq,
       );
     }
@@ -1185,6 +1285,8 @@ function tick_quake(g, dt) {
         g.pop_y,
         g.pop_left,
         g.time,
+        g.time_left,
+        g.fell,
         g.seq,
       );
     }
@@ -1224,6 +1326,8 @@ function tick_quake(g, dt) {
         g.pop_y,
         g.pop_left,
         g.time,
+        g.time_left,
+        g.fell,
         g.seq,
       );
     } else {
@@ -1253,6 +1357,8 @@ function tick_quake(g, dt) {
         g.pop_y,
         g.pop_left,
         g.time,
+        g.time_left,
+        g.fell,
         g.seq,
       );
     }
@@ -1452,6 +1558,8 @@ function move_turtles(g, dt) {
     g.pop_y,
     g.pop_left,
     g.time,
+    g.time_left,
+    g.fell,
     g.seq,
   );
 }
@@ -1520,6 +1628,8 @@ function move_hunter(g, dt) {
     g.pop_y,
     g.pop_left,
     g.time,
+    g.time_left,
+    g.fell,
     g.seq,
   );
   let $4 = in_open_chasm(g$1, g$1.hx, g$1.hy);
@@ -1527,6 +1637,80 @@ function move_hunter(g, dt) {
     return fall_in(g$1);
   } else {
     return g$1;
+  }
+}
+
+function tick_clock(g, dt) {
+  let $ = g.phase;
+  let $1 = (g.time_left - dt) <= 0.0;
+  if ($1) {
+    if ($ instanceof Playing) {
+      return new Game(
+        Phase$Dead$const,
+        g.level,
+        g.score,
+        g.level_start_score,
+        g.hx,
+        g.hy,
+        g.fx,
+        g.fy,
+        0.0,
+        0.0,
+        g.swing,
+        g.swing_cool,
+        g.jump_cool,
+        g.speed_lvl,
+        g.net_lvl,
+        g.hat_lvl,
+        g.turtles,
+        g.rocks,
+        g.quake,
+        g.quake_timer,
+        g.pop,
+        g.pop_x,
+        g.pop_y,
+        g.pop_left,
+        g.time,
+        0.0,
+        false,
+        g.seq,
+      );
+    } else {
+      return g;
+    }
+  } else if ($ instanceof Playing) {
+    return new Game(
+      g.phase,
+      g.level,
+      g.score,
+      g.level_start_score,
+      g.hx,
+      g.hy,
+      g.fx,
+      g.fy,
+      g.ix,
+      g.iy,
+      g.swing,
+      g.swing_cool,
+      g.jump_cool,
+      g.speed_lvl,
+      g.net_lvl,
+      g.hat_lvl,
+      g.turtles,
+      g.rocks,
+      g.quake,
+      g.quake_timer,
+      g.pop,
+      g.pop_x,
+      g.pop_y,
+      g.pop_left,
+      g.time,
+      g.time_left - dt,
+      g.fell,
+      g.seq,
+    );
+  } else {
+    return g;
   }
 }
 
@@ -1557,6 +1741,8 @@ function tick_timers(g, dt) {
     g.pop_y,
     g.pop_left,
     g.time,
+    g.time_left,
+    g.fell,
     g.seq,
   );
 }
@@ -1588,15 +1774,18 @@ export function tick(g, dt) {
     g.pop_y,
     $float.max(0.0, g.pop_left - dt),
     g.time + dt,
+    g.time_left,
+    g.fell,
     g.seq,
   );
   let $ = g$1.phase;
   if ($ instanceof Playing) {
     let _pipe = g$1;
     let _pipe$1 = tick_timers(_pipe, dt);
-    let _pipe$2 = move_hunter(_pipe$1, dt);
-    let _pipe$3 = move_turtles(_pipe$2, dt);
-    return tick_quake(_pipe$3, dt);
+    let _pipe$2 = tick_clock(_pipe$1, dt);
+    let _pipe$3 = move_hunter(_pipe$2, dt);
+    let _pipe$4 = move_turtles(_pipe$3, dt);
+    return tick_quake(_pipe$4, dt);
   } else {
     return g$1;
   }
