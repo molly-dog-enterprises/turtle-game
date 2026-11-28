@@ -8,6 +8,7 @@ import {
   Flanker,
   Guard,
   Herald,
+  Home,
   Plain,
   Ranged,
   Runt,
@@ -25,10 +26,12 @@ import {
 import {
   Ok,
   Error,
+  toList,
   Empty as $Empty,
   List$Empty$const as $List$Empty$const,
   prepend as listPrepend,
   CustomType as $CustomType,
+  isEqual,
 } from "./gleam.mjs";
 import * as $rng from "./rng.mjs";
 
@@ -57,17 +60,18 @@ export const Build$Swift = () => Build$Swift$const;
 export const Build$isSwift = (value) => value instanceof Swift;
 
 export class Soldier extends $CustomType {
-  constructor(id, build, role, col, row) {
+  constructor(id, build, role, level, col, row) {
     super();
     this.id = id;
     this.build = build;
     this.role = role;
+    this.level = level;
     this.col = col;
     this.row = row;
   }
 }
-export const Soldier$Soldier = (id, build, role, col, row) =>
-  new Soldier(id, build, role, col, row);
+export const Soldier$Soldier = (id, build, role, level, col, row) =>
+  new Soldier(id, build, role, level, col, row);
 export const Soldier$isSoldier = (value) => value instanceof Soldier;
 export const Soldier$Soldier$id = (value) => value.id;
 export const Soldier$Soldier$0 = (value) => value.id;
@@ -75,10 +79,12 @@ export const Soldier$Soldier$build = (value) => value.build;
 export const Soldier$Soldier$1 = (value) => value.build;
 export const Soldier$Soldier$role = (value) => value.role;
 export const Soldier$Soldier$2 = (value) => value.role;
+export const Soldier$Soldier$level = (value) => value.level;
+export const Soldier$Soldier$3 = (value) => value.level;
 export const Soldier$Soldier$col = (value) => value.col;
-export const Soldier$Soldier$3 = (value) => value.col;
+export const Soldier$Soldier$4 = (value) => value.col;
 export const Soldier$Soldier$row = (value) => value.row;
-export const Soldier$Soldier$4 = (value) => value.row;
+export const Soldier$Soldier$5 = (value) => value.row;
 
 export class Recruit extends $CustomType {
   constructor(build) {
@@ -102,6 +108,19 @@ export const Card$isChisel = (value) => value instanceof Chisel;
 export const Card$Chisel$role = (value) => value.role;
 export const Card$Chisel$0 = (value) => value.role;
 
+export class LevelUp extends $CustomType {}
+export const Card$LevelUp$const = new LevelUp();
+export const Card$LevelUp = () => Card$LevelUp$const;
+export const Card$isLevelUp = (value) => value instanceof LevelUp;
+
+/**
+ * The fight is over. Bring back the dead, or don't.
+ */
+export class Raising extends $CustomType {}
+export const Stage$Raising$const = new Raising();
+export const Stage$Raising = () => Stage$Raising$const;
+export const Stage$isRaising = (value) => value instanceof Raising;
+
 /**
  * Pick one of the three cards.
  */
@@ -111,26 +130,34 @@ export const Stage$Choosing = () => Stage$Choosing$const;
 export const Stage$isChoosing = (value) => value instanceof Choosing;
 
 /**
- * You took a chisel. Pick who gets carved.
+ * You took a card that needs someone to use it on.
  */
-export class Carving extends $CustomType {
-  constructor(role) {
+export class Applying extends $CustomType {
+  constructor(card) {
     super();
-    this.role = role;
+    this.card = card;
   }
 }
-export const Stage$Carving = (role) => new Carving(role);
-export const Stage$isCarving = (value) => value instanceof Carving;
-export const Stage$Carving$role = (value) => value.role;
-export const Stage$Carving$0 = (value) => value.role;
+export const Stage$Applying = (card) => new Applying(card);
+export const Stage$isApplying = (value) => value instanceof Applying;
+export const Stage$Applying$card = (value) => value.card;
+export const Stage$Applying$0 = (value) => value.card;
 
 /**
- * Place your side and start the fight.
+ * Place your side, buy more picks, start the fight.
  */
 export class Ready extends $CustomType {}
 export const Stage$Ready$const = new Ready();
 export const Stage$Ready = () => Stage$Ready$const;
 export const Stage$isReady = (value) => value instanceof Ready;
+
+/**
+ * The fight has started. There is no going back to Ready.
+ */
+export class Fighting extends $CustomType {}
+export const Stage$Fighting$const = new Fighting();
+export const Stage$Fighting = () => Stage$Fighting$const;
+export const Stage$isFighting = (value) => value instanceof Fighting;
 
 export class Won extends $CustomType {}
 export const Stage$Won$const = new Won();
@@ -143,161 +170,236 @@ export const Stage$Lost = () => Stage$Lost$const;
 export const Stage$isLost = (value) => value instanceof Lost;
 
 export class Run extends $CustomType {
-  constructor(fixture, dominance, seed, next_id, beaten, stage, hand, army) {
+  constructor(fixture, dominance, divinity, seed, ground, next_id, beaten, picks, bought, stage, hand, army, fallen) {
     super();
     this.fixture = fixture;
     this.dominance = dominance;
+    this.divinity = divinity;
     this.seed = seed;
+    this.ground = ground;
     this.next_id = next_id;
     this.beaten = beaten;
+    this.picks = picks;
+    this.bought = bought;
     this.stage = stage;
     this.hand = hand;
     this.army = army;
+    this.fallen = fallen;
   }
 }
-export const Run$Run = (fixture, dominance, seed, next_id, beaten, stage, hand, army) =>
-  new Run(fixture, dominance, seed, next_id, beaten, stage, hand, army);
+export const Run$Run = (fixture, dominance, divinity, seed, ground, next_id, beaten, picks, bought, stage, hand, army, fallen) =>
+  new Run(fixture,
+  dominance,
+  divinity,
+  seed,
+  ground,
+  next_id,
+  beaten,
+  picks,
+  bought,
+  stage,
+  hand,
+  army,
+  fallen);
 export const Run$isRun = (value) => value instanceof Run;
 export const Run$Run$fixture = (value) => value.fixture;
 export const Run$Run$0 = (value) => value.fixture;
 export const Run$Run$dominance = (value) => value.dominance;
 export const Run$Run$1 = (value) => value.dominance;
+export const Run$Run$divinity = (value) => value.divinity;
+export const Run$Run$2 = (value) => value.divinity;
 export const Run$Run$seed = (value) => value.seed;
-export const Run$Run$2 = (value) => value.seed;
+export const Run$Run$3 = (value) => value.seed;
+export const Run$Run$ground = (value) => value.ground;
+export const Run$Run$4 = (value) => value.ground;
 export const Run$Run$next_id = (value) => value.next_id;
-export const Run$Run$3 = (value) => value.next_id;
+export const Run$Run$5 = (value) => value.next_id;
 export const Run$Run$beaten = (value) => value.beaten;
-export const Run$Run$4 = (value) => value.beaten;
+export const Run$Run$6 = (value) => value.beaten;
+export const Run$Run$picks = (value) => value.picks;
+export const Run$Run$7 = (value) => value.picks;
+export const Run$Run$bought = (value) => value.bought;
+export const Run$Run$8 = (value) => value.bought;
 export const Run$Run$stage = (value) => value.stage;
-export const Run$Run$5 = (value) => value.stage;
+export const Run$Run$9 = (value) => value.stage;
 export const Run$Run$hand = (value) => value.hand;
-export const Run$Run$6 = (value) => value.hand;
+export const Run$Run$10 = (value) => value.hand;
 export const Run$Run$army = (value) => value.army;
-export const Run$Run$7 = (value) => value.army;
+export const Run$Run$11 = (value) => value.army;
+export const Run$Run$fallen = (value) => value.fallen;
+export const Run$Run$12 = (value) => value.fallen;
+
+/**
+ * Picks before the first fixture: the draft.
+ */
+export const draft_picks = 3;
+
+export const starting_divinity = 5;
 
 export const starting_dominance = 20;
 
+export const max_level = 3;
+
+export const pick_cost = 12;
+
 /**
- * The first row of the player's half of the grid.
+ * Extra picks you can buy in one round, on top of the free one.
  */
-export const home_row = 4;
+export const max_bought = 3;
+
+/**
+ * The player's side is columns 0 to 3.
+ */
+export const home_cols = 4;
+
+/**
+ * No man's land is columns 4 to 7. The other side is 8 to 11.
+ */
+export const gap_cols = 4;
+
+/**
+ * Paid for completing a round, as long as the world is still yours.
+ */
+export const round_bonus = 5;
 
 export const fixtures = 6;
 
-/**
- * Fixtures 1 to 3 are Era 1. Fixtures 4 to 6 are Era 2.
- */
-export function era(fixture) {
-  let $ = fixture <= 3;
-  if ($) {
-    return 1;
-  } else {
-    return 2;
-  }
-}
-
-/**
- * A flock's level is how far into the season it is: 1, 1, 2, 2, 3, 3.
- */
-export function level(fixture) {
-  return globalThis.Math.trunc((fixture + 1) / 2);
-}
-
-export function is_boss(fixture) {
-  return (fixture === 3) || (fixture === 6);
-}
-
-function chisel_at(n) {
-  if (n === 0) {
-    return new Chisel(Role$Guard$const);
-  } else if (n === 1) {
-    return new Chisel(Role$Ranged$const);
-  } else {
-    return new Chisel(Role$Flanker$const);
-  }
-}
-
-function recruit_at(n) {
-  if (n === 0) {
+function nth(cards, n) {
+  let $ = $list.drop(cards, n);
+  if ($ instanceof $Empty) {
     return new Recruit(Build$Heavy$const);
-  } else if (n === 1) {
-    return new Recruit(Build$Sharp$const);
   } else {
-    return new Recruit(Build$Swift$const);
+    let card = $.head;
+    return card;
   }
 }
 
 /**
- * Deal three cards. Era 1 deals recruits only, never three the same. Era 2
- * adds chisels, and always deals at least one chisel and one recruit.
+ * Take a card from the pool that isn't in the hand yet, starting at a
+ * random place and walking along until one is found.
+ * 
+ * @ignore
  */
-export function deal(seed, fixture) {
+function draw(seed, from, hand) {
+  let size = $list.length(from);
+  let start = $rng.below(seed, size);
+  let order = $list.append($list.drop(from, start), $list.take(from, start));
+  let $ = $list.find(order, (c) => { return !$list.contains(hand, c); });
+  if ($ instanceof Ok) {
+    let card = $[0];
+    return card;
+  } else {
+    return nth(from, start);
+  }
+}
+
+/**
+ * The cards in the deck before each fixture. One new kind joins before
+ * fixtures 2, 3, 4 and 5.
+ */
+export function pool(fixture) {
+  let base = listPrepend(
+    new Recruit(Build$Heavy$const),
+    listPrepend(
+      new Recruit(Build$Sharp$const),
+      listPrepend(new Recruit(Build$Swift$const), $List$Empty$const),
+    ),
+  );
+  let added = listPrepend(
+    [2, new Chisel(Role$Guard$const)],
+    listPrepend(
+      [3, new Chisel(Role$Ranged$const)],
+      listPrepend(
+        [4, Card$LevelUp$const],
+        listPrepend([5, new Chisel(Role$Flanker$const)], $List$Empty$const),
+      ),
+    ),
+  );
+  return $list.append(
+    base,
+    $list.filter_map(
+      added,
+      (entry) => {
+        let $ = fixture >= entry[0];
+        if ($) {
+          return new Ok(entry[1]);
+        } else {
+          return new Error(undefined);
+        }
+      },
+    ),
+  );
+}
+
+/**
+ * Deal three different cards. The first is always a new unit, so a hand can
+ * never leave you with nobody. With nobody on your side, all three are.
+ */
+export function deal(seed, fixture, alone) {
+  let recruits = pool(1);
+  let _block;
+  if (alone) {
+    _block = recruits;
+  } else {
+    _block = pool(fixture);
+  }
+  let all = _block;
   let s1 = $rng.next(seed);
   let s2 = $rng.next(s1);
   let s3 = $rng.next(s2);
-  let a = $rng.below(s1, 3);
-  let b = $rng.below(s2, 3);
-  let c = $rng.below(s3, 3);
-  let _block;
-  let $ = era(fixture);
-  if ($ === 1) {
-    let _block$1;
-    let $1 = (a === b) && (b === c);
-    if ($1) {
-      _block$1 = (c + 1) % 3;
-    } else {
-      _block$1 = c;
-    }
-    let c$1 = _block$1;
-    _block = listPrepend(
-      recruit_at(a),
-      listPrepend(
-        recruit_at(b),
-        listPrepend(recruit_at(c$1), $List$Empty$const),
-      ),
-    );
-  } else {
-    let _block$1;
-    let $1 = $rng.below(globalThis.Math.trunc(s3 / 3), 2);
-    if ($1 === 0) {
-      _block$1 = recruit_at(((a + 1) + $rng.below(s3, 2)) % 3);
-    } else {
-      _block$1 = chisel_at(((b + 1) + $rng.below(s3, 2)) % 3);
-    }
-    let third = _block$1;
-    _block = listPrepend(
-      recruit_at(a),
-      listPrepend(chisel_at(b), listPrepend(third, $List$Empty$const)),
-    );
-  }
-  let hand = _block;
-  return [hand, s3];
+  let first = draw(s1, recruits, $List$Empty$const);
+  let second = draw(s2, all, listPrepend(first, $List$Empty$const));
+  let third = draw(
+    s3,
+    all,
+    listPrepend(first, listPrepend(second, $List$Empty$const)),
+  );
+  return [
+    listPrepend(
+      first,
+      listPrepend(second, listPrepend(third, $List$Empty$const)),
+    ),
+    s3,
+  ];
 }
 
+/**
+ * A new season: nobody on your side, and three picks to change that.
+ */
 export function new_run(seed) {
   let seed$1 = $rng.next(seed);
-  let $ = deal(seed$1, 1);
+  let ground = $rng.next(seed$1 + 77);
+  let $ = deal(seed$1, 1, true);
   let hand = $[0];
   let seed$2 = $[1];
   return new Run(
     1,
     starting_dominance,
+    starting_divinity,
     seed$2,
-    4,
+    ground,
+    1,
+    0,
+    draft_picks,
     0,
     Stage$Choosing$const,
     hand,
-    listPrepend(
-      new Soldier(1, Build$Heavy$const, Role$Plain$const, 2, 4),
-      listPrepend(
-        new Soldier(2, Build$Sharp$const, Role$Plain$const, 3, 4),
-        listPrepend(
-          new Soldier(3, Build$Swift$const, Role$Plain$const, 1, 5),
-          $List$Empty$const,
-        ),
-      ),
-    ),
+    $List$Empty$const,
+    $List$Empty$const,
   );
+}
+
+/**
+ * The card that joined the deck before this fixture, if one did.
+ */
+export function new_card(fixture) {
+  let grew = $list.length(pool(fixture)) > $list.length(pool(fixture - 1));
+  let $ = (fixture > 1) && grew;
+  if ($) {
+    return $list.last(pool(fixture));
+  } else {
+    return new Error(undefined);
+  }
 }
 
 function occupied(army, col, row) {
@@ -305,17 +407,18 @@ function occupied(army, col, row) {
 }
 
 /**
- * The first empty square on the player's half, front row first, centre out.
+ * The first empty square on the player's side, front column first, centre
+ * rows first.
  * 
  * @ignore
  */
 function free_square(army) {
   let squares = $list.flat_map(
     listPrepend(
-      4,
-      listPrepend(5, listPrepend(6, listPrepend(7, $List$Empty$const))),
+      3,
+      listPrepend(2, listPrepend(1, listPrepend(0, $List$Empty$const))),
     ),
-    (row) => {
+    (col) => {
       return $list.map(
         listPrepend(
           2,
@@ -327,7 +430,7 @@ function free_square(army) {
             ),
           ),
         ),
-        (col) => { return [col, row]; },
+        (row) => { return [col, row]; },
       );
     },
   );
@@ -335,8 +438,53 @@ function free_square(army) {
 }
 
 /**
- * Take a card from the hand. A recruit joins straight away. A chisel waits
- * for you to choose who it carves.
+ * One pick is used up. Deal again if there are more, or get ready.
+ * 
+ * @ignore
+ */
+function after_pick(run) {
+  let $ = run.picks > 1;
+  if ($) {
+    let $1 = deal(run.seed, run.fixture, run.army instanceof $Empty);
+    let hand = $1[0];
+    let seed = $1[1];
+    return new Run(
+      run.fixture,
+      run.dominance,
+      run.divinity,
+      seed,
+      run.ground,
+      run.next_id,
+      run.beaten,
+      run.picks - 1,
+      run.bought,
+      Stage$Choosing$const,
+      hand,
+      run.army,
+      run.fallen,
+    );
+  } else {
+    return new Run(
+      run.fixture,
+      run.dominance,
+      run.divinity,
+      run.seed,
+      run.ground,
+      run.next_id,
+      run.beaten,
+      0,
+      run.bought,
+      Stage$Ready$const,
+      $List$Empty$const,
+      run.army,
+      run.fallen,
+    );
+  }
+}
+
+/**
+ * Take a card from the hand. A new unit joins straight away. Any other card
+ * waits for you to choose who gets it.
  */
 export function pick(run, index) {
   let $ = run.stage;
@@ -346,27 +494,62 @@ export function pick(run, index) {
   } else {
     let $2 = $1.head;
     if ($2 instanceof Recruit) {
-      if ($ instanceof Choosing && index >= 0) {
-        let build = $2.build;
-        let $3 = free_square(run.army);
-        if ($3 instanceof Ok) {
-          let col = $3[0][0];
-          let row = $3[0][1];
+      if ($ instanceof Choosing) {
+        if (index >= 0) {
+          let build = $2.build;
+          let $3 = free_square(run.army);
+          if ($3 instanceof Ok) {
+            let col = $3[0][0];
+            let row = $3[0][1];
+            return after_pick(
+              new Run(
+                run.fixture,
+                run.dominance,
+                run.divinity,
+                run.seed,
+                run.ground,
+                run.next_id + 1,
+                run.beaten,
+                run.picks,
+                run.bought,
+                run.stage,
+                run.hand,
+                $list.append(
+                  run.army,
+                  listPrepend(
+                    new Soldier(
+                      run.next_id,
+                      build,
+                      Role$Plain$const,
+                      1,
+                      col,
+                      row,
+                    ),
+                    $List$Empty$const,
+                  ),
+                ),
+                run.fallen,
+              ),
+            );
+          } else {
+            return run;
+          }
+        } else if ((index >= 0) && (!(run.army instanceof $Empty))) {
+          let card = $2;
           return new Run(
             run.fixture,
             run.dominance,
+            run.divinity,
             run.seed,
-            run.next_id + 1,
+            run.ground,
+            run.next_id,
             run.beaten,
-            Stage$Ready$const,
+            run.picks,
+            run.bought,
+            new Applying(card),
             run.hand,
-            $list.append(
-              run.army,
-              listPrepend(
-                new Soldier(run.next_id, build, Role$Plain$const, col, row),
-                $List$Empty$const,
-              ),
-            ),
+            run.army,
+            run.fallen,
           );
         } else {
           return run;
@@ -374,17 +557,25 @@ export function pick(run, index) {
       } else {
         return run;
       }
-    } else if ($ instanceof Choosing && index >= 0) {
-      let role = $2.role;
+    } else if (
+      $ instanceof Choosing &&
+      (index >= 0) && (!(run.army instanceof $Empty))
+    ) {
+      let card = $2;
       return new Run(
         run.fixture,
         run.dominance,
+        run.divinity,
         run.seed,
+        run.ground,
         run.next_id,
         run.beaten,
-        new Carving(role),
+        run.picks,
+        run.bought,
+        new Applying(card),
         run.hand,
         run.army,
+        run.fallen,
       );
     } else {
       return run;
@@ -392,54 +583,131 @@ export function pick(run, index) {
   }
 }
 
+function can_take(s, card) {
+  if (card instanceof Recruit) {
+    return false;
+  } else if (card instanceof Chisel) {
+    let role = card.role;
+    return !isEqual(s.role, role);
+  } else {
+    return s.level < max_level;
+  }
+}
+
 /**
- * Carve a soldier into the role on the chisel you picked.
+ * Use the card you picked on one of your units.
  */
-export function carve(run, id) {
+export function apply(run, id) {
   let $ = run.stage;
-  let $1 = $list.any(run.army, (s) => { return s.id === id; });
-  if ($1 && $ instanceof Carving) {
-    let role = $.role;
-    return new Run(
-      run.fixture,
-      run.dominance,
-      run.seed,
-      run.next_id,
-      run.beaten,
-      Stage$Ready$const,
-      run.hand,
-      $list.map(
-        run.army,
-        (s) => {
-          let $2 = s.id === id;
-          if ($2) {
-            return new Soldier(s.id, s.build, role, s.col, s.row);
-          } else {
-            return s;
-          }
-        },
-      ),
+  if ($ instanceof Applying) {
+    let card = $.card;
+    let $1 = $list.find(
+      run.army,
+      (s) => { return (s.id === id) && can_take(s, card); },
     );
+    if ($1 instanceof Ok) {
+      return after_pick(
+        new Run(
+          run.fixture,
+          run.dominance,
+          run.divinity,
+          run.seed,
+          run.ground,
+          run.next_id,
+          run.beaten,
+          run.picks,
+          run.bought,
+          run.stage,
+          run.hand,
+          $list.map(
+            run.army,
+            (s) => {
+              let $2 = s.id === id;
+              if ($2) {
+                if (card instanceof Chisel) {
+                  let role = card.role;
+                  return new Soldier(s.id, s.build, role, s.level, s.col, s.row);
+                } else if (card instanceof LevelUp) {
+                  return new Soldier(
+                    s.id,
+                    s.build,
+                    s.role,
+                    s.level + 1,
+                    s.col,
+                    s.row,
+                  );
+                } else {
+                  return s;
+                }
+              } else {
+                return s;
+              }
+            },
+          ),
+          run.fallen,
+        ),
+      );
+    } else {
+      return run;
+    }
   } else {
     return run;
   }
 }
 
 /**
- * Changed your mind about the chisel: put it back and choose again.
+ * Changed your mind: put the card back and choose again.
  */
 export function put_back(run) {
   let $ = run.stage;
-  if ($ instanceof Carving) {
+  if ($ instanceof Applying) {
     return new Run(
       run.fixture,
       run.dominance,
+      run.divinity,
       run.seed,
+      run.ground,
       run.next_id,
       run.beaten,
+      run.picks,
+      run.bought,
       Stage$Choosing$const,
       run.hand,
       run.army,
+      run.fallen,
+    );
+  } else {
+    return run;
+  }
+}
+
+export function can_buy_pick(run) {
+  return ((run.stage instanceof Ready) && (run.bought < max_bought)) && (run.divinity >= pick_cost);
+}
+
+/**
+ * Spend Divinity on one more pick this round.
+ */
+export function buy_pick(run) {
+  let $ = can_buy_pick(run);
+  if ($) {
+    let $1 = deal(run.seed, run.fixture, run.army instanceof $Empty);
+    let hand = $1[0];
+    let seed = $1[1];
+    return new Run(
+      run.fixture,
+      run.dominance,
+      run.divinity - pick_cost,
+      seed,
+      run.ground,
+      run.next_id,
+      run.beaten,
+      1,
+      run.bought + 1,
+      Stage$Choosing$const,
+      hand,
+      run.army,
+      run.fallen,
     );
   } else {
     return run;
@@ -447,36 +715,178 @@ export function put_back(run) {
 }
 
 /**
- * Move a soldier to a square on the player's half. If someone is already
+ * Move a unit to a square on the player's side. If someone is already
  * there, the two swap.
  */
 export function move(run, id, col, row) {
-  let on_home_half = (((col >= 0) && (col < $fight.cols)) && (row >= home_row)) && (row < $fight.rows);
-  let over = (run.stage instanceof Won) || (run.stage instanceof Lost);
-  let $ = $list.find(run.army, (s) => { return s.id === id; });
-  if ($ instanceof Ok && on_home_half && !over) {
-    let mover = $[0];
+  let on_home_side = (((col >= 0) && (col < home_cols)) && (row >= 0)) && (row < $fight.rows);
+  let _block;
+  let $ = run.stage;
+  if ($ instanceof Choosing) {
+    _block = true;
+  } else if ($ instanceof Applying) {
+    _block = true;
+  } else if ($ instanceof Ready) {
+    _block = true;
+  } else {
+    _block = false;
+  }
+  let placing = _block;
+  let $1 = $list.find(run.army, (s) => { return s.id === id; });
+  if ($1 instanceof Ok && on_home_side && placing) {
+    let mover = $1[0];
     return new Run(
       run.fixture,
       run.dominance,
+      run.divinity,
       run.seed,
+      run.ground,
       run.next_id,
       run.beaten,
+      run.picks,
+      run.bought,
       run.stage,
       run.hand,
       $list.map(
         run.army,
         (s) => {
-          let $1 = s.id === id;
-          let $2 = (s.col === col) && (s.row === row);
-          if ($1) {
-            return new Soldier(s.id, s.build, s.role, col, row);
-          } else if ($2) {
-            return new Soldier(s.id, s.build, s.role, mover.col, mover.row);
+          let $2 = s.id === id;
+          let $3 = (s.col === col) && (s.row === row);
+          if ($2) {
+            return new Soldier(s.id, s.build, s.role, s.level, col, row);
+          } else if ($3) {
+            return new Soldier(
+              s.id,
+              s.build,
+              s.role,
+              s.level,
+              mover.col,
+              mover.row,
+            );
           } else {
             return s;
           }
         },
+      ),
+      run.fallen,
+    );
+  } else {
+    return run;
+  }
+}
+
+/**
+ * What it costs to bring this unit back: more if it has been carved, and
+ * more for each level.
+ */
+export function raise_cost(s) {
+  let _block;
+  let $ = s.role;
+  if ($ instanceof Plain) {
+    _block = 0;
+  } else {
+    _block = 4;
+  }
+  let carved = _block;
+  return (10 + carved) + 4 * (s.level - 1);
+}
+
+function raised(run, was, now) {
+  return new Run(
+    run.fixture,
+    run.dominance,
+    run.divinity - raise_cost(was),
+    run.seed,
+    run.ground,
+    run.next_id,
+    run.beaten,
+    run.picks,
+    run.bought,
+    run.stage,
+    run.hand,
+    $list.append(run.army, listPrepend(now, $List$Empty$const)),
+    $list.filter(run.fallen, (f) => { return f.id !== was.id; }),
+  );
+}
+
+/**
+ * Bring back one of the units who died in the fight just finished.
+ */
+export function raise(run, id) {
+  let $ = run.stage;
+  let $1 = $list.find(run.fallen, (s) => { return s.id === id; });
+  if ($1 instanceof Ok && $ instanceof Raising) {
+    let s = $1[0];
+    let $2 = run.divinity >= raise_cost(s);
+    let $3 = occupied(run.army, s.col, s.row);
+    if ($2) {
+      if ($3) {
+        let $4 = free_square(run.army);
+        if ($4 instanceof Ok) {
+          let col = $4[0][0];
+          let row = $4[0][1];
+          return raised(
+            run,
+            s,
+            new Soldier(s.id, s.build, s.role, s.level, col, row),
+          );
+        } else {
+          return run;
+        }
+      } else {
+        return raised(run, s, s);
+      }
+    } else {
+      return run;
+    }
+  } else {
+    return run;
+  }
+}
+
+function to_choosing(run) {
+  let $ = deal(run.seed, run.fixture, run.army instanceof $Empty);
+  let hand = $[0];
+  let seed = $[1];
+  return new Run(
+    run.fixture,
+    run.dominance,
+    run.divinity,
+    seed,
+    run.ground,
+    run.next_id,
+    run.beaten,
+    1,
+    0,
+    Stage$Choosing$const,
+    hand,
+    run.army,
+    run.fallen,
+  );
+}
+
+/**
+ * Done with the dead. Anyone not brought back is gone for good, and the
+ * round's free pick is dealt.
+ */
+export function done_raising(run) {
+  let $ = run.stage;
+  if ($ instanceof Raising) {
+    return to_choosing(
+      new Run(
+        run.fixture,
+        run.dominance,
+        run.divinity,
+        run.seed,
+        run.ground,
+        run.next_id,
+        run.beaten,
+        run.picks,
+        run.bought,
+        run.stage,
+        run.hand,
+        run.army,
+        $List$Empty$const,
       ),
     );
   } else {
@@ -484,8 +894,117 @@ export function move(run, id, col, row) {
   }
 }
 
-function centre(n) {
-  return $int.to_float(n) + 0.5;
+function lane(loop$seed, loop$low, loop$high, loop$col, loop$row, loop$open) {
+  while (true) {
+    let seed = loop$seed;
+    let low = loop$low;
+    let high = loop$high;
+    let col = loop$col;
+    let row = loop$row;
+    let open = loop$open;
+    let open$1 = listPrepend($fight.cell(col, row), open);
+    let $ = col >= ((home_cols + gap_cols) - 1);
+    if ($) {
+      return [open$1, seed];
+    } else {
+      let seed$1 = $rng.next(seed);
+      let $1 = $rng.below(seed$1, 5) < 2;
+      if ($1) {
+        let _block;
+        let $2 = row >= high;
+        let $3 = row <= low;
+        if ($2) {
+          _block = row - 1;
+        } else if ($3) {
+          _block = row + 1;
+        } else {
+          let $4 = $rng.below(globalThis.Math.trunc(seed$1 / 5), 2);
+          if ($4 === 0) {
+            _block = row - 1;
+          } else {
+            _block = row + 1;
+          }
+        }
+        let to = _block;
+        loop$seed = seed$1;
+        loop$low = low;
+        loop$high = high;
+        loop$col = col + 1;
+        loop$row = to;
+        loop$open = listPrepend($fight.cell(col, to), open$1);
+      } else {
+        loop$seed = seed$1;
+        loop$low = low;
+        loop$high = high;
+        loop$col = col + 1;
+        loop$row = row;
+        loop$open = open$1;
+      }
+    }
+  }
+}
+
+/**
+ * The squares of no man's land nobody can stand on. Two paths are cut
+ * through it, or now and then three. Each path keeps to its own band of rows, so no two paths
+ * ever share a square, and each runs unbroken from one side to the other.
+ */
+export function rough(ground) {
+  let seed = $rng.next(ground);
+  let _block;
+  let $ = $rng.below(seed, 4);
+  if ($ === 0) {
+    _block = listPrepend(
+      [0, 1],
+      listPrepend([2, 3], listPrepend([4, 5], $List$Empty$const)),
+    );
+  } else {
+    _block = listPrepend([0, 2], listPrepend([3, 5], $List$Empty$const));
+  }
+  let bands = _block;
+  let $1 = $list.fold(
+    bands,
+    [$List$Empty$const, seed],
+    (acc, band) => {
+      let seed$1 = $rng.next(acc[1]);
+      let start = band[0] + $rng.below(seed$1, (band[1] - band[0]) + 1);
+      return lane(seed$1, band[0], band[1], home_cols, start, acc[0]);
+    },
+  );
+  let open = $1[0];
+  return $list.flat_map(
+    listPrepend(
+      4,
+      listPrepend(5, listPrepend(6, listPrepend(7, $List$Empty$const))),
+    ),
+    (col) => {
+      return $list.filter_map(
+        listPrepend(
+          0,
+          listPrepend(
+            1,
+            listPrepend(
+              2,
+              listPrepend(3, listPrepend(4, listPrepend(5, $List$Empty$const))),
+            ),
+          ),
+        ),
+        (row) => {
+          let sq = $fight.cell(col, row);
+          let $2 = $list.contains(open, sq);
+          if ($2) {
+            return new Error(undefined);
+          } else {
+            return new Ok(sq);
+          }
+        },
+      );
+    },
+  );
+}
+
+function grown(base, level, per_level) {
+  return base * (1.0 + (per_level * $int.to_float(level - 1)));
 }
 
 /**
@@ -495,85 +1014,100 @@ export function soldier_unit(s) {
   let _block;
   let $1 = s.build;
   if ($1 instanceof Heavy) {
-    _block = [120.0, 5.0, 1.2, 1.0];
+    _block = [120.0, 5.0, 0.8, 1.0];
   } else if ($1 instanceof Sharp) {
-    _block = [85.0, 7.0, 1.2, 1.0];
+    _block = [85.0, 7.0, 0.8, 1.0];
   } else {
-    _block = [85.0, 5.0, 1.8, 0.8];
+    _block = [85.0, 5.0, 0.5, 0.8];
   }
   let $ = _block;
   let hp = $[0];
   let attack = $[1];
-  let speed = $[2];
+  let stride = $[2];
   let cooldown = $[3];
   let _block$1;
   let $3 = s.role;
   if ($3 instanceof Guard) {
-    _block$1 = [hp * 1.5, attack * 0.7, speed, 0.9];
+    _block$1 = [hp * 1.5, attack * 0.7, stride, $fight.melee];
   } else if ($3 instanceof Ranged) {
-    _block$1 = [hp * 0.7, attack * 0.9, speed, 3.2];
+    _block$1 = [hp * 0.7, attack * 0.8, stride, 5.0];
   } else if ($3 instanceof Flanker) {
-    _block$1 = [hp * 0.8, attack * 1.3, speed * 1.6, 0.9];
+    _block$1 = [hp * 0.8, attack * 1.3, stride * 0.6, $fight.melee];
   } else {
-    _block$1 = [hp, attack, speed, 0.9];
+    _block$1 = [hp, attack, stride, $fight.melee];
   }
   let $2 = _block$1;
   let hp$1 = $2[0];
   let attack$1 = $2[1];
-  let speed$1 = $2[2];
+  let stride$1 = $2[2];
   let range = $2[3];
+  let hp$2 = grown(hp$1, s.level, 0.35);
   return new Unit(
     s.id,
     Side$Home$const,
     s.role,
-    centre(s.col),
-    centre(s.row),
-    hp$1,
-    hp$1,
-    attack$1,
+    s.level,
+    s.col,
+    s.row,
+    hp$2,
+    hp$2,
+    grown(attack$1, s.level, 0.35),
     cooldown,
-    speed$1,
+    stride$1,
     range,
     0.4,
+    0.0,
     0,
     0,
   );
 }
 
 /**
- * Who turns up for each fixture: a role and how many of them.
+ * Who turns up for each fixture: a role, a level, and how many of them.
  */
 export function flock(fixture) {
   if (fixture === 1) {
-    return listPrepend([Role$Plain$const, 5], $List$Empty$const);
+    return listPrepend([Role$Plain$const, 1, 4], $List$Empty$const);
   } else if (fixture === 2) {
-    return listPrepend([Role$Plain$const, 9], $List$Empty$const);
+    return listPrepend(
+      [Role$Plain$const, 1, 4],
+      listPrepend([Role$Runt$const, 1, 5], $List$Empty$const),
+    );
   } else if (fixture === 3) {
     return listPrepend(
-      [Role$Boss$const, 1],
-      listPrepend([Role$Plain$const, 5], $List$Empty$const),
+      [Role$Boss$const, 1, 1],
+      listPrepend([Role$Plain$const, 1, 4], $List$Empty$const),
     );
   } else if (fixture === 4) {
     return listPrepend(
-      [Role$Plain$const, 3],
-      listPrepend([Role$Runt$const, 10], $List$Empty$const),
+      [Role$Plain$const, 2, 2],
+      listPrepend(
+        [Role$Plain$const, 1, 3],
+        listPrepend(
+          [Role$Runt$const, 1, 4],
+          listPrepend([Role$Herald$const, 1, 1], $List$Empty$const),
+        ),
+      ),
     );
   } else if (fixture === 5) {
     return listPrepend(
-      [Role$Plain$const, 5],
+      [Role$Plain$const, 2, 4],
       listPrepend(
-        [Role$Runt$const, 5],
-        listPrepend([Role$Herald$const, 1], $List$Empty$const),
+        [Role$Runt$const, 2, 6],
+        listPrepend([Role$Herald$const, 2, 1], $List$Empty$const),
       ),
     );
   } else {
     return listPrepend(
-      [Role$Boss$const, 1],
+      [Role$Boss$const, 2, 1],
       listPrepend(
-        [Role$Plain$const, 3],
+        [Role$Plain$const, 3, 1],
         listPrepend(
-          [Role$Runt$const, 4],
-          listPrepend([Role$Herald$const, 1], $List$Empty$const),
+          [Role$Plain$const, 2, 3],
+          listPrepend(
+            [Role$Runt$const, 2, 5],
+            listPrepend([Role$Herald$const, 2, 1], $List$Empty$const),
+          ),
         ),
       ),
     );
@@ -581,60 +1115,64 @@ export function flock(fixture) {
 }
 
 /**
- * All the away side's numbers are here. Health and attack grow by 12% a
- * fixture.
+ * All the away side's numbers are here.
  * 
  * @ignore
  */
-function away_unit(id, role, fixture, col, row) {
-  let grow = 1.0 + (0.12 * $int.to_float(fixture - 1));
+function away_unit(id, role, level, col, row) {
   let _block;
   if (role instanceof Runt) {
-    _block = [16.0, 2.5, 0.6, 2.2, 1, 1];
+    _block = [16.0, 2.5, 0.6, 0.45, 1, 1];
   } else if (role instanceof Herald) {
-    _block = [70.0, 5.5, 1.0, 0.9, 5, 3];
+    _block = [70.0, 5.5, 1.0, 1.1, 5, 3];
   } else if (role instanceof Boss) {
-    _block = [300.0, 13.0, 1.3, 0.8, 15, 6];
+    _block = [300.0, 13.0, 1.3, 1.2, 15, 6];
   } else {
-    _block = [45.0, 4.5, 1.0, 1.1, 2, 2];
+    _block = [45.0, 4.5, 1.0, 0.9, 2, 2];
   }
   let $ = _block;
   let hp = $[0];
   let attack = $[1];
   let cooldown = $[2];
-  let speed = $[3];
+  let stride = $[3];
   let value = $[4];
   let toll = $[5];
+  let hp$1 = grown(hp, level, 0.35);
   return new Unit(
     id,
     Side$Away$const,
     role,
-    centre(col),
-    centre(row),
-    hp * grow,
-    hp * grow,
-    attack * grow,
+    level,
+    col,
+    row,
+    hp$1,
+    hp$1,
+    grown(attack, level, 0.3),
     cooldown,
-    speed,
-    0.9,
+    stride,
+    $fight.melee,
     0.4,
+    0.0,
     value,
     toll,
   );
 }
 
 /**
- * The away side lines up front row first, centre out: the big ones in
- * front, then the runts, with the heralds at the back.
+ * The away side lines up nearest column first, centre rows first, in the
+ * order the flock lists them.
  */
 export function away_units(fixture) {
-  let roles = $list.flat_map(
+  let members = $list.flat_map(
     flock(fixture),
-    (entry) => { return $list.repeat(entry[0], entry[1]); },
+    (entry) => { return $list.repeat([entry[0], entry[1]], entry[2]); },
   );
   let squares = $list.flat_map(
-    listPrepend(2, listPrepend(1, listPrepend(0, $List$Empty$const))),
-    (row) => {
+    listPrepend(
+      8,
+      listPrepend(9, listPrepend(10, listPrepend(11, $List$Empty$const))),
+    ),
+    (col) => {
       return $list.map(
         listPrepend(
           2,
@@ -646,21 +1184,23 @@ export function away_units(fixture) {
             ),
           ),
         ),
-        (col) => { return [col, row]; },
+        (row) => { return [col, row]; },
       );
     },
   );
-  let _pipe = $list.zip(roles, squares);
+  let _pipe = $list.zip(members, squares);
   return $list.index_map(
     _pipe,
     (pair, i) => {
       let role;
+      let level;
       let col;
       let row;
-      role = pair[0];
+      role = pair[0][0];
+      level = pair[0][1];
       col = pair[1][0];
       row = pair[1][1];
-      return away_unit(1000 + i, role, fixture, col, row);
+      return away_unit(1000 + i, role, level, col, row);
     },
   );
 }
@@ -672,24 +1212,64 @@ export function fight_units(run) {
   );
 }
 
-export function start_fight(run) {
-  return $fight.new$(fight_units(run), run.seed, level(run.fixture));
+/**
+ * Start the fight. From here the round can only go forwards: no more
+ * placing, no more picks.
+ */
+export function begin(run) {
+  let $ = run.stage;
+  let $1 = run.army;
+  if ($1 instanceof $Empty) {
+    return run;
+  } else if ($ instanceof Ready) {
+    return new Run(
+      run.fixture,
+      run.dominance,
+      run.divinity,
+      run.seed,
+      run.ground,
+      run.next_id,
+      run.beaten,
+      run.picks,
+      run.bought,
+      Stage$Fighting$const,
+      run.hand,
+      run.army,
+      run.fallen,
+    );
+  } else {
+    return run;
+  }
 }
 
 /**
- * The final whistle. Every away unit left alive takes its toll, unspent
- * Divinity drains away, and the next fixture's cards are dealt.
+ * The fight for this round. Always the same fight for the same run, so a
+ * page that is reloaded mid-fight starts it again from the first tick.
+ */
+export function start_fight(run) {
+  return $fight.new$(
+    fight_units(run),
+    rough(run.ground),
+    run.seed,
+    run.divinity,
+  );
+}
+
+/**
+ * The final whistle. Every away unit left alive takes its toll. Your dead
+ * are set aside, to be brought back or lost. Divinity comes with you, plus
+ * a bonus for completing the round.
  */
 export function finish(run, f) {
   let $ = run.stage;
   let $1 = f.outcome;
   if ($1 instanceof $fight.Running) {
-    if ($ instanceof Ready) {
+    if ($ instanceof Fighting) {
       return run;
     } else {
       return run;
     }
-  } else if ($ instanceof Ready) {
+  } else if ($ instanceof Fighting) {
     let outcome = $1;
     let dominance = $int.max(0, run.dominance - $fight.toll(f));
     let _block;
@@ -699,54 +1279,100 @@ export function finish(run, f) {
       _block = run.beaten;
     }
     let beaten = _block;
+    let alive = (s) => {
+      return $list.any(
+        f.units,
+        (u) => { return (u.side instanceof Home) && (u.id === s.id); },
+      );
+    };
+    let $2 = $list.partition(run.army, alive);
+    let army = $2[0];
+    let fallen = $2[1];
     let run$1 = new Run(
       run.fixture,
       dominance,
+      f.divinity,
       run.seed,
+      run.ground,
       run.next_id,
       beaten,
+      run.picks,
+      run.bought,
       run.stage,
       run.hand,
-      run.army,
+      army,
+      fallen,
     );
-    let $2 = dominance <= 0;
-    let $3 = run$1.fixture >= fixtures;
-    if ($2) {
+    let $3 = dominance <= 0;
+    let $4 = run$1.fixture >= fixtures;
+    if ($3) {
       return new Run(
         run$1.fixture,
         run$1.dominance,
+        run$1.divinity,
         run$1.seed,
+        run$1.ground,
         run$1.next_id,
         run$1.beaten,
+        run$1.picks,
+        run$1.bought,
         Stage$Lost$const,
         run$1.hand,
         run$1.army,
+        run$1.fallen,
       );
-    } else if ($3) {
+    } else if ($4) {
       return new Run(
         run$1.fixture,
         run$1.dominance,
+        run$1.divinity,
         run$1.seed,
+        run$1.ground,
         run$1.next_id,
         run$1.beaten,
+        run$1.picks,
+        run$1.bought,
         Stage$Won$const,
         run$1.hand,
         run$1.army,
+        run$1.fallen,
       );
     } else {
-      let $4 = deal($rng.next(f.seed), run$1.fixture + 1);
-      let hand = $4[0];
-      let seed = $4[1];
-      return new Run(
+      let seed = $rng.next(f.seed);
+      let run$2 = new Run(
         run$1.fixture + 1,
         run$1.dominance,
+        run$1.divinity + round_bonus,
         seed,
+        $rng.next(seed + 77),
         run$1.next_id,
         run$1.beaten,
-        Stage$Choosing$const,
-        hand,
+        0,
+        0,
+        run$1.stage,
+        $List$Empty$const,
         run$1.army,
+        run$1.fallen,
       );
+      if (fallen instanceof $Empty) {
+        return to_choosing(run$2);
+      } else {
+        return new Run(
+          run$2.fixture,
+          run$2.dominance,
+          run$2.divinity,
+          run$2.seed,
+          run$2.ground,
+          run$2.next_id,
+          run$2.beaten,
+          run$2.picks,
+          run$2.bought,
+          Stage$Raising$const,
+          run$2.hand,
+          run$2.army,
+          run$2.fallen,
+        );
+      }
     }
   } else {
     return run;
@@ -807,14 +1433,45 @@ function role_from(code) {
   }
 }
 
+function card_code(c) {
+  if (c instanceof Recruit) {
+    let b = c.build;
+    return "R" + build_code(b);
+  } else if (c instanceof Chisel) {
+    let r = c.role;
+    return "C" + role_code(r);
+  } else {
+    return "L";
+  }
+}
+
+function card_from(code) {
+  let $ = code.charCodeAt(0);
+  if (code === "L") {
+    return new Ok(Card$LevelUp$const);
+  } else if ($ === 82) {
+    let b = code.slice(1);
+    return $result.map(build_from(b), (var0) => { return new Recruit(var0); });
+  } else if ($ === 67) {
+    let r = code.slice(1);
+    return $result.map(role_from(r), (var0) => { return new Chisel(var0); });
+  } else {
+    return new Error(undefined);
+  }
+}
+
 function stage_code(s) {
-  if (s instanceof Choosing) {
+  if (s instanceof Raising) {
+    return "x";
+  } else if (s instanceof Choosing) {
     return "c";
-  } else if (s instanceof Carving) {
-    let role = s.role;
-    return "k" + role_code(role);
+  } else if (s instanceof Applying) {
+    let card = s.card;
+    return "a" + card_code(card);
   } else if (s instanceof Ready) {
     return "r";
+  } else if (s instanceof Fighting) {
+    return "f";
   } else if (s instanceof Won) {
     return "w";
   } else {
@@ -823,40 +1480,24 @@ function stage_code(s) {
 }
 
 function stage_from(code) {
-  if (code === "c") {
+  if (code === "x") {
+    return new Ok(Stage$Raising$const);
+  } else if (code === "c") {
     return new Ok(Stage$Choosing$const);
   } else if (code === "r") {
     return new Ok(Stage$Ready$const);
+  } else if (code === "f") {
+    return new Ok(Stage$Fighting$const);
   } else if (code === "w") {
     return new Ok(Stage$Won$const);
   } else if (code === "l") {
     return new Ok(Stage$Lost$const);
-  } else if (code.charCodeAt(0) === 107) {
-    let role = code.slice(1);
-    return $result.map(role_from(role), (var0) => { return new Carving(var0); });
-  } else {
-    return new Error(undefined);
-  }
-}
-
-function card_code(c) {
-  if (c instanceof Recruit) {
-    let b = c.build;
-    return "R" + build_code(b);
-  } else {
-    let r = c.role;
-    return "C" + role_code(r);
-  }
-}
-
-function card_from(code) {
-  let $ = code.charCodeAt(0);
-  if ($ === 82) {
-    let b = code.slice(1);
-    return $result.map(build_from(b), (var0) => { return new Recruit(var0); });
-  } else if ($ === 67) {
-    let r = code.slice(1);
-    return $result.map(role_from(r), (var0) => { return new Chisel(var0); });
+  } else if (code.charCodeAt(0) === 97) {
+    let card = code.slice(1);
+    return $result.map(
+      card_from(card),
+      (var0) => { return new Applying(var0); },
+    );
   } else {
     return new Error(undefined);
   }
@@ -871,8 +1512,11 @@ function soldier_code(s) {
         listPrepend(
           role_code(s.role),
           listPrepend(
-            $int.to_string(s.col),
-            listPrepend($int.to_string(s.row), $List$Empty$const),
+            $int.to_string(s.level),
+            listPrepend(
+              $int.to_string(s.col),
+              listPrepend($int.to_string(s.row), $List$Empty$const),
+            ),
           ),
         ),
       ),
@@ -901,47 +1545,65 @@ function soldier_from(code) {
           let $4 = $3.tail;
           if ($4 instanceof $Empty) {
             return new Error(undefined);
-          } else if ($4.tail instanceof $Empty) {
-            let id = $.head;
-            let build = $1.head;
-            let role = $2.head;
-            let col = $3.head;
-            let row = $4.head;
-            return $result.try$(
-              $int.parse(id),
-              (id) => {
-                return $result.try$(
-                  build_from(build),
-                  (build) => {
-                    return $result.try$(
-                      role_from(role),
-                      (role) => {
-                        return $result.try$(
-                          $int.parse(col),
-                          (col) => {
-                            return $result.try$(
-                              $int.parse(row),
-                              (row) => {
-                                let fits = (((col >= 0) && (col < $fight.cols)) && (row >= home_row)) && (row < $fight.rows);
-                                if (fits) {
-                                  return new Ok(
-                                    new Soldier(id, build, role, col, row),
-                                  );
-                                } else {
-                                  return new Error(undefined);
-                                }
-                              },
-                            );
-                          },
-                        );
-                      },
-                    );
-                  },
-                );
-              },
-            );
           } else {
-            return new Error(undefined);
+            let $5 = $4.tail;
+            if ($5 instanceof $Empty) {
+              return new Error(undefined);
+            } else if ($5.tail instanceof $Empty) {
+              let id = $.head;
+              let build = $1.head;
+              let role = $2.head;
+              let level = $3.head;
+              let col = $4.head;
+              let row = $5.head;
+              return $result.try$(
+                $int.parse(id),
+                (id) => {
+                  return $result.try$(
+                    build_from(build),
+                    (build) => {
+                      return $result.try$(
+                        role_from(role),
+                        (role) => {
+                          return $result.try$(
+                            $int.parse(level),
+                            (level) => {
+                              return $result.try$(
+                                $int.parse(col),
+                                (col) => {
+                                  return $result.try$(
+                                    $int.parse(row),
+                                    (row) => {
+                                      let fits$1 = (((((col >= 0) && (col < home_cols)) && (row >= 0)) && (row < $fight.rows)) && (level >= 1)) && (level <= max_level);
+                                      if (fits$1) {
+                                        return new Ok(
+                                          new Soldier(
+                                            id,
+                                            build,
+                                            role,
+                                            level,
+                                            col,
+                                            row,
+                                          ),
+                                        );
+                                      } else {
+                                        return new Error(undefined);
+                                      }
+                                    },
+                                  );
+                                },
+                              );
+                            },
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              );
+            } else {
+              return new Error(undefined);
+            }
           }
         }
       }
@@ -950,45 +1612,46 @@ function soldier_from(code) {
 }
 
 /**
+ * A list saved as text. An empty list is an empty string.
+ * 
+ * @ignore
+ */
+function many(text, read) {
+  if (text === "") {
+    return new Ok($List$Empty$const);
+  } else {
+    return $list.try_map($string.split(text, ","), read);
+  }
+}
+
+/**
  * The whole run as one line of text, for the browser to keep.
  */
 export function encode(run) {
   return $string.join(
-    listPrepend(
-      "1",
-      listPrepend(
-        $int.to_string(run.fixture),
-        listPrepend(
-          $int.to_string(run.dominance),
-          listPrepend(
-            $int.to_string(run.seed),
-            listPrepend(
-              $int.to_string(run.next_id),
-              listPrepend(
-                $int.to_string(run.beaten),
-                listPrepend(
-                  stage_code(run.stage),
-                  listPrepend(
-                    $string.join($list.map(run.hand, card_code), ","),
-                    listPrepend(
-                      $string.join($list.map(run.army, soldier_code), ","),
-                      $List$Empty$const,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
+    toList([
+      "2",
+      $int.to_string(run.fixture),
+      $int.to_string(run.dominance),
+      $int.to_string(run.divinity),
+      $int.to_string(run.seed),
+      $int.to_string(run.ground),
+      $int.to_string(run.next_id),
+      $int.to_string(run.beaten),
+      $int.to_string(run.picks),
+      $int.to_string(run.bought),
+      stage_code(run.stage),
+      $string.join($list.map(run.hand, card_code), ","),
+      $string.join($list.map(run.army, soldier_code), ","),
+      $string.join($list.map(run.fallen, soldier_code), ","),
+    ]),
     ";",
   );
 }
 
 /**
  * Read a saved run back. Anything that doesn't look right is refused, so a
- * damaged save starts a new season and never a broken one.
+ * damaged or older save starts a new season and never a broken one.
  */
 export function decode(text) {
   let $ = $string.split(text, ";");
@@ -1026,84 +1689,175 @@ export function decode(text) {
                   let $8 = $7.tail;
                   if ($8 instanceof $Empty) {
                     return new Error(undefined);
-                  } else if ($8.tail instanceof $Empty && $.head === "1") {
-                    let fixture = $1.head;
-                    let dominance = $2.head;
-                    let seed = $3.head;
-                    let next_id = $4.head;
-                    let beaten = $5.head;
-                    let stage = $6.head;
-                    let hand = $7.head;
-                    let army = $8.head;
-                    return $result.try$(
-                      $int.parse(fixture),
-                      (fixture) => {
-                        return $result.try$(
-                          $int.parse(dominance),
-                          (dominance) => {
-                            return $result.try$(
-                              $int.parse(seed),
-                              (seed) => {
-                                return $result.try$(
-                                  $int.parse(next_id),
-                                  (next_id) => {
-                                    return $result.try$(
-                                      $int.parse(beaten),
-                                      (beaten) => {
-                                        return $result.try$(
-                                          stage_from(stage),
-                                          (stage) => {
-                                            return $result.try$(
-                                              $list.try_map(
-                                                $string.split(hand, ","),
-                                                card_from,
-                                              ),
-                                              (hand) => {
-                                                return $result.try$(
-                                                  $list.try_map(
-                                                    $string.split(army, ","),
-                                                    soldier_from,
-                                                  ),
-                                                  (army) => {
-                                                    let sane = ((((fixture >= 1) && (fixture <= fixtures)) && (dominance >= 0)) && (dominance <= starting_dominance)) && ($list.length(
-                                                      hand,
-                                                    ) === 3);
-                                                    if (sane) {
-                                                      return new Ok(
-                                                        new Run(
-                                                          fixture,
-                                                          dominance,
-                                                          seed,
-                                                          next_id,
-                                                          beaten,
-                                                          stage,
-                                                          hand,
-                                                          army,
-                                                        ),
-                                                      );
-                                                    } else {
-                                                      return new Error(
-                                                        undefined,
-                                                      );
-                                                    }
-                                                  },
-                                                );
-                                              },
-                                            );
-                                          },
-                                        );
-                                      },
-                                    );
-                                  },
-                                );
-                              },
-                            );
-                          },
-                        );
-                      },
-                    );
                   } else {
-                    return new Error(undefined);
+                    let $9 = $8.tail;
+                    if ($9 instanceof $Empty) {
+                      return new Error(undefined);
+                    } else {
+                      let $10 = $9.tail;
+                      if ($10 instanceof $Empty) {
+                        return new Error(undefined);
+                      } else {
+                        let $11 = $10.tail;
+                        if ($11 instanceof $Empty) {
+                          return new Error(undefined);
+                        } else {
+                          let $12 = $11.tail;
+                          if ($12 instanceof $Empty) {
+                            return new Error(undefined);
+                          } else {
+                            let $13 = $12.tail;
+                            if ($13 instanceof $Empty) {
+                              return new Error(undefined);
+                            } else if (
+                              $13.tail instanceof $Empty &&
+                              $.head === "2"
+                            ) {
+                              let fixture = $1.head;
+                              let dominance = $2.head;
+                              let divinity = $3.head;
+                              let seed = $4.head;
+                              let ground = $5.head;
+                              let next_id = $6.head;
+                              let beaten = $7.head;
+                              let picks = $8.head;
+                              let bought = $9.head;
+                              let stage = $10.head;
+                              let hand = $11.head;
+                              let army = $12.head;
+                              let fallen = $13.head;
+                              return $result.try$(
+                                $int.parse(fixture),
+                                (fixture) => {
+                                  return $result.try$(
+                                    $int.parse(dominance),
+                                    (dominance) => {
+                                      return $result.try$(
+                                        $int.parse(divinity),
+                                        (divinity) => {
+                                          return $result.try$(
+                                            $int.parse(seed),
+                                            (seed) => {
+                                              return $result.try$(
+                                                $int.parse(ground),
+                                                (ground) => {
+                                                  return $result.try$(
+                                                    $int.parse(next_id),
+                                                    (next_id) => {
+                                                      return $result.try$(
+                                                        $int.parse(beaten),
+                                                        (beaten) => {
+                                                          return $result.try$(
+                                                            $int.parse(picks),
+                                                            (picks) => {
+                                                              return $result.try$(
+                                                                $int.parse(
+                                                                  bought,
+                                                                ),
+                                                                (bought) => {
+                                                                  return $result.try$(
+                                                                    stage_from(
+                                                                      stage,
+                                                                    ),
+                                                                    (stage) => {
+                                                                      return $result.try$(
+                                                                        many(
+                                                                          hand,
+                                                                          card_from,
+                                                                        ),
+                                                                        (hand) => {
+                                                                          return $result.try$(
+                                                                            many(
+                                                                              army,
+                                                                              soldier_from,
+                                                                            ),
+                                                                            (
+                                                                                army
+                                                                              ) => {
+                                                                              return $result.try$(
+                                                                                many(
+                                                                                  fallen,
+                                                                                  soldier_from,
+                                                                                ),
+                                                                                (
+                                                                                    fallen
+                                                                                  ) => {
+                                                                                  let _block;
+                                                                                  if (
+                                                                                    stage instanceof Choosing
+                                                                                  ) {
+                                                                                    _block = $list.length(
+                                                                                      hand,
+                                                                                    ) === 3;
+                                                                                  } else if (
+                                                                                    stage instanceof Applying
+                                                                                  ) {
+                                                                                    _block = $list.length(
+                                                                                      hand,
+                                                                                    ) === 3;
+                                                                                  } else {
+                                                                                    _block = true;
+                                                                                  }
+                                                                                  let hand_fits = _block;
+                                                                                  let sane = (((((fixture >= 1) && (fixture <= fixtures)) && (dominance >= 0)) && (dominance <= starting_dominance)) && (divinity >= 0)) && hand_fits;
+                                                                                  if (
+                                                                                    sane
+                                                                                  ) {
+                                                                                    return new Ok(
+                                                                                      new Run(
+                                                                                        fixture,
+                                                                                        dominance,
+                                                                                        divinity,
+                                                                                        seed,
+                                                                                        ground,
+                                                                                        next_id,
+                                                                                        beaten,
+                                                                                        picks,
+                                                                                        bought,
+                                                                                        stage,
+                                                                                        hand,
+                                                                                        army,
+                                                                                        fallen,
+                                                                                      ),
+                                                                                    );
+                                                                                  } else {
+                                                                                    return new Error(
+                                                                                      undefined,
+                                                                                    );
+                                                                                  }
+                                                                                },
+                                                                              );
+                                                                            },
+                                                                          );
+                                                                        },
+                                                                      );
+                                                                    },
+                                                                  );
+                                                                },
+                                                              );
+                                                            },
+                                                          );
+                                                        },
+                                                      );
+                                                    },
+                                                  );
+                                                },
+                                              );
+                                            },
+                                          );
+                                        },
+                                      );
+                                    },
+                                  );
+                                },
+                              );
+                            } else {
+                              return new Error(undefined);
+                            }
+                          }
+                        }
+                      }
+                    }
                   }
                 }
               }
@@ -1127,12 +1881,16 @@ export function build_name(b) {
 
 export function stage_name(run) {
   let $ = run.stage;
-  if ($ instanceof Choosing) {
+  if ($ instanceof Raising) {
+    return "raising";
+  } else if ($ instanceof Choosing) {
     return "choosing";
-  } else if ($ instanceof Carving) {
-    return "carving";
+  } else if ($ instanceof Applying) {
+    return "applying";
   } else if ($ instanceof Ready) {
     return "ready";
+  } else if ($ instanceof Fighting) {
+    return "fighting";
   } else if ($ instanceof Won) {
     return "won";
   } else {
@@ -1141,15 +1899,33 @@ export function stage_name(run) {
 }
 
 /**
- * A card as two plain words, e.g. #("recruit", "heavy") or
- * #("chisel", "guard").
+ * A card as two plain words, e.g. #("recruit", "heavy"), #("chisel",
+ * "guard") or #("level", "up").
  */
 export function card_words(c) {
   if (c instanceof Recruit) {
     let b = c.build;
     return ["recruit", build_name(b)];
-  } else {
+  } else if (c instanceof Chisel) {
     let r = c.role;
     return ["chisel", $fight.role_name(r)];
+  } else {
+    return ["level", "up"];
+  }
+}
+
+/**
+ * Can this unit take the card you're holding?
+ */
+export function fits(run, id) {
+  let $ = run.stage;
+  if ($ instanceof Applying) {
+    let card = $.card;
+    return $list.any(
+      run.army,
+      (s) => { return (s.id === id) && can_take(s, card); },
+    );
+  } else {
+    return false;
   }
 }

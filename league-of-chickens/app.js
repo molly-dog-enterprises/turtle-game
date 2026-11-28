@@ -13,7 +13,7 @@ const SOUND_KEY = 'league-of-chickens.sound';
 
 const COLS = F.cols;
 const ROWS = F.rows;
-const CELL = 60;
+const CELL = 50;
 const TICK_MS = 1000 / F.ticks_per_second;
 
 const $ = (id) => document.getElementById(id);
@@ -24,17 +24,20 @@ const overlay = $('overlay');
 
 // ------------------------------------------------------------------ State
 
-let mode = 'title'; // title | prepare | fight | result | notice | end
+let mode = 'title'; // title | prepare | fight | result | end
 let run = null; // the season, as the rules see it
 let next = null; // the season after this fight, already saved
 let fight = null;
-let before = new Map(); // where each unit stood one tick ago
+let rough = new Set(); // squares nobody can stand on this round
+let actors = new Map(); // how each unit is drawn right now: slides, lunges
+let shots = []; // stones in the air
 let floaters = []; // "+2" and friends, drifting up the board
-let sparks = []; // hit flashes
 let selected = null; // soldier id picked up in Prepare
 let drag = null; // { id, x, y } while a soldier is being dragged
+let fast = false;
 let tickerLine = '';
 let tickerAt = 0;
+let lastFallen = []; // names of the stone men lost in the fight just finished
 let soundOn = store.get(SOUND_KEY, true);
 let stats = {
   won: 0,
@@ -48,8 +51,17 @@ let stats = {
 const stage = () => S.stage_name(run);
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 const fixtureTheme = () => T.fixtures[run.fixture - 1];
+const nameOf = (id) => T.names[(id - 1) % T.names.length];
+const freshSeed = () => Math.floor(Math.random() * 2_000_000_000) + 1;
 const escape = (text) =>
   String(text).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+function describe(s) {
+  const build = T.builds[S.build_name(s.build)];
+  const carving = T.carvings[F.role_name(s.role)];
+  const what = carving.badge ? `${carving.name} ${carving.badge}` : build.name;
+  return `${nameOf(s.id)} the ${what}${s.level > 1 ? `, level ${s.level}` : ''}`;
+}
 
 // ----------------------------------------------------------------- Saving
 
@@ -67,10 +79,6 @@ function loadRun() {
   return name === 'won' || name === 'lost' ? null : saved;
 }
 
-function saveStats() {
-  store.set(STATS_KEY, stats);
-}
-
 // ---------------------------------------------------------------- Screens
 
 function showTitle() {
@@ -78,8 +86,8 @@ function showTitle() {
   hush();
   const saved = loadRun();
   const world = stats.renamed
-    ? `<s>${escape(T.worldName)}</s> is currently called <b>${escape(stats.renamed)}</b>. Win a season to take the name back.`
-    : `${escape(T.worldName)} is yours. For now.`;
+    ? `<s>${escape(T.worldName)}</s> is currently called <b>${escape(stats.renamed)}</b>. ${escape(T.copy.worldTaken)}`
+    : `${escape(T.worldName)} ${escape(T.copy.worldYours)}`;
   overlay.innerHTML = `
     <div class="sheet">
       <div class="big">🗿 ⚔️ 🐔</div>
@@ -90,7 +98,7 @@ function showTitle() {
         <span><b>${stats.won}</b>seasons won</span>
         <span><b>${stats.lost}</b>seasons lost</span>
         <span><b>${stats.beaten}</b>flocks beaten</span>
-        <span><b>${stats.best}</b>best Dominance</span>
+        <span><b>${stats.best}</b>best ${escape(T.words.score)}</span>
       </div>
       ${saved ? `<button class="btn" data-do="continue">Continue season (fixture ${saved.fixture} of ${S.fixtures})</button>` : ''}
       <button class="btn ${saved ? 'quiet' : ''}" data-do="new">New season</button>
@@ -98,18 +106,17 @@ function showTitle() {
   overlay.hidden = false;
 }
 
-function showNotice() {
-  mode = 'notice';
-  const n = T.eraNotice;
-  overlay.innerHTML = `
-    <div class="sheet">
-      <div class="big">⚡</div>
-      <h2>${escape(n.heading)}</h2>
-      ${n.body.map((line) => `<p>${escape(line)}</p>`).join('')}
-      <button class="btn" data-do="noticed">${escape(n.button)}</button>
-    </div>`;
-  overlay.hidden = false;
-  if (soundOn) speak(`${n.heading}. ${n.body[0]}`);
+function resultText() {
+  const won = stage() === 'won';
+  const alive = run.army.toArray().map(describe);
+  const lines = [
+    `${T.title}`,
+    won
+      ? `Held the world on ${run.dominance} ${T.words.score}. Beat ${run.beaten} of ${S.fixtures} flocks outright.`
+      : `Lost the world at fixture ${run.fixture} of ${S.fixtures}. It is now called ${stats.renamed}.`,
+    alive.length ? `Still standing: ${alive.join('; ')}.` : `Nobody was left standing.`,
+  ];
+  return lines.join('\n');
 }
 
 function showEnd() {
@@ -118,38 +125,44 @@ function showEnd() {
   overlay.innerHTML = `
     <div class="sheet">
       <div class="big">${won ? '🌍' : '🐔'}</div>
-      <h2>${won ? 'The world is still yours' : 'The chickens own the world'}</h2>
-      <p class="world">${
-        won
-          ? `Six fixtures played. You finished on <b>${run.dominance}</b> Dominance and beat ${run.beaten} of the six flocks outright.`
-          : `You made it to fixture ${run.fixture} of ${S.fixtures}. They've renamed the place <b>${escape(stats.renamed)}</b>. It stays that way until you win a season.`
-      }</p>
+      <h2>${escape(won ? T.copy.wonTitle : T.copy.lostTitle)}</h2>
+      <p class="roll">${escape(resultText())}</p>
       <button class="btn" data-do="new">New season</button>
+      <button class="btn quiet" data-do="copy">Copy result</button>
       <button class="btn quiet" data-do="title">Back to the title</button>
     </div>`;
   overlay.hidden = false;
 }
 
-function startPrepare() {
-  mode = 'prepare';
+/// Pick up the season wherever it is.
+function enter() {
+  overlay.hidden = true;
   fight = null;
   selected = null;
   drag = null;
   floaters = [];
-  sparks = [];
-  overlay.hidden = true;
+  shots = [];
+  actors = new Map();
+  rough = new Set(S.rough(run.ground).toArray());
+  if (stage() === 'fighting') {
+    startFight();
+    return;
+  }
+  mode = 'prepare';
+  // Nobody died, or everybody has been dealt with: straight to the cards.
+  if (stage() === 'raising' && run.fallen.toArray().length === 0) run = S.done_raising(run);
   saveRun();
   renderHud();
   renderPanel();
 }
 
 function startFight() {
-  if (stage() !== 'ready') return;
   mode = 'fight';
   selected = null;
   drag = null;
   fight = S.start_fight(run);
-  before = new Map();
+  actors = new Map();
+  shots = [];
   const f = fixtureTheme();
   say(T.commentary.kickoff(f), true);
   if (soundOn) speak(T.commentary.kickoff(f));
@@ -159,9 +172,11 @@ function startFight() {
 
 function endFight() {
   mode = 'result';
-  // The result is banked the moment the whistle goes, so a refresh can't
-  // replay a fight that went badly.
+  const before = run.army.toArray();
+  // The result is banked the moment the whistle goes.
   next = S.finish(run, fight);
+  const standing = new Set(next.army.toArray().map((s) => s.id));
+  lastFallen = before.filter((s) => !standing.has(s.id)).map((s) => nameOf(s.id));
   const name = S.stage_name(next);
   if (name === 'won' || name === 'lost') {
     store.remove(RUN_KEY);
@@ -174,7 +189,7 @@ function endFight() {
       stats.lost += 1;
       stats.renamed = pick(T.renamedWorlds);
     }
-    saveStats();
+    store.set(STATS_KEY, stats);
   } else {
     store.set(RUN_KEY, S.encode(next));
   }
@@ -183,19 +198,17 @@ function endFight() {
 }
 
 function afterResult() {
-  const eraBefore = S.era(run.fixture);
+  if (!next) return;
   run = next;
   next = null;
   const name = stage();
   if (name === 'won' || name === 'lost') {
     fight = null;
+    panel.innerHTML = '';
     renderHud();
     showEnd();
-  } else if (S.era(run.fixture) !== eraBefore) {
-    startPrepare();
-    showNotice();
   } else {
-    startPrepare();
+    enter();
   }
 }
 
@@ -205,7 +218,7 @@ function renderHud() {
   if (!run) return;
   const f = fixtureTheme();
   const shown = mode === 'result' && next ? next.dominance : run.dominance;
-  $('fixture').textContent = `Fixture ${run.fixture} of ${S.fixtures} · Era ${S.era(run.fixture)}`;
+  $('fixture').textContent = `Fixture ${run.fixture} of ${S.fixtures}`;
   $('flock').innerHTML = `vs ${escape(f.flock)}<small>${escape(f.style)}</small>`;
   $('dominance').textContent = shown;
   const bar = $('dominance-bar');
@@ -216,39 +229,42 @@ function renderHud() {
 
 function renderDivinity() {
   const pill = $('divinity-pill');
-  if (fight) {
+  const clock = $('clock');
+  if (fight && mode === 'fight') {
     const cost = F.cost(fight);
     $('divinity').textContent = fight.divinity;
-    $('cost').textContent = ` · bless for ${cost}`;
-    pill.classList.toggle('can', mode === 'fight' && fight.divinity >= cost);
+    $('cost').textContent = ` · bless ${cost}`;
+    pill.classList.toggle('can', fight.divinity >= cost);
+    clock.hidden = false;
+    clock.textContent = `${Math.ceil((F.max_ticks - fight.tick) / F.ticks_per_second)}s`;
   } else {
-    $('divinity').textContent = F.opening_divinity;
-    $('cost').textContent = ' · Divinity';
+    $('divinity').textContent = mode === 'result' && next ? next.divinity : run.divinity;
+    $('cost').textContent = ` ${T.words.currency}`;
     pill.classList.remove('can');
+    clock.hidden = true;
   }
-  const clock = $('clock');
-  clock.hidden = !fight;
-  if (fight) clock.textContent = `${Math.ceil((F.max_ticks - fight.tick) / F.ticks_per_second)}s`;
 }
 
 // ------------------------------------------------------------------ Panel
 
-function cardHtml(card, index) {
+function cardParts(card) {
   const [kind, what] = S.card_words(card);
   if (kind === 'recruit') {
     const b = T.builds[what];
-    return `<button class="card" data-do="pick" data-index="${index}">
-      <span class="card-kind">New stone man</span>
-      <span class="card-face">${T.homeFace}</span>
-      <span class="card-name" style="color:${b.colour}">${escape(b.name)}</span>
-      <span class="card-blurb">${escape(b.blurb)}</span>
-    </button>`;
+    return { kind: `New ${T.words.unit}`, face: T.homeFace, name: b.name, blurb: b.blurb, colour: b.colour };
   }
+  if (kind === 'level') return { kind: 'Card', face: T.levelUp.badge, name: T.levelUp.name, blurb: T.levelUp.blurb };
   const c = T.carvings[what];
-  return `<button class="card" data-do="pick" data-index="${index}">
-    <span class="card-kind">Chisel</span>
-    <span class="card-face">${c.badge}</span>
-    <span class="card-name">${escape(c.name)}</span>
+  return { kind: 'Chisel', face: c.badge, name: c.name, blurb: c.blurb };
+}
+
+function cardHtml(card, index, freshWords) {
+  const c = cardParts(card);
+  const fresh = freshWords && S.card_words(card).join() === freshWords;
+  return `<button class="card ${fresh ? 'fresh' : ''}" data-do="pick" data-index="${index}">
+    <span class="card-kind">${escape(c.kind)}${fresh ? ' · new' : ''}</span>
+    <span class="card-face">${c.face}</span>
+    <span class="card-name" ${c.colour ? `style="color:${c.colour}"` : ''}>${escape(c.name)}</span>
     <span class="card-blurb">${escape(c.blurb)}</span>
   </button>`;
 }
@@ -256,36 +272,68 @@ function cardHtml(card, index) {
 function renderPanel() {
   if (mode === 'prepare') {
     const name = stage();
-    if (name === 'choosing') {
+    if (name === 'raising') {
+      const dead = run.fallen.toArray();
       panel.innerHTML = `
-        <p><strong>Pick one card.</strong> The other two are gone for good.</p>
-        <div class="hand">${run.hand.toArray().map(cardHtml).join('')}</div>`;
-    } else if (name === 'carving') {
-      const c = T.carvings[F.role_name(run.stage.role)];
+        <p><strong>${escape(T.copy.raising)}</strong></p>
+        <div class="dead">${dead
+          .map((s) => {
+            const cost = S.raise_cost(s);
+            return `<button class="card" data-do="raise" data-id="${s.id}" ${run.divinity < cost ? 'disabled' : ''}>
+              <span>${escape(describe(s))}</span><b>${cost} ✨</b>
+            </button>`;
+          })
+          .join('')}</div>
+        <div class="row"><button class="btn quiet" data-do="buried">${escape(dead.length ? T.copy.leaveThem : T.copy.seeCards)}</button></div>`;
+    } else if (name === 'choosing') {
+      const drafting = run.fixture === 1 && run.bought === 0;
+      const fresh = S.new_card(run.fixture);
+      const freshWords = fresh.isOk() && run.bought === 0 ? S.card_words(fresh[0]).join() : null;
+      const note = freshWords
+        ? `<p class="note"><strong>${escape(cardParts(fresh[0]).name)}.</strong> ${escape(T.copy.newInDeck)}</p>`
+        : '';
       panel.innerHTML = `
-        <p><strong>Tap a stone man to carve into a ${escape(c.name)} ${c.badge}.</strong> ${escape(c.blurb)}</p>
-        <div class="row"><button class="btn quiet" data-do="putback">Put the chisel back</button></div>`;
+        ${note}
+        <p><strong>${escape(drafting ? T.copy.draft(run.picks) : T.copy.pickOne)}</strong></p>
+        <div class="hand">${run.hand.toArray().map((c, i) => cardHtml(c, i, freshWords)).join('')}</div>`;
+    } else if (name === 'applying') {
+      const c = cardParts(run.stage.card);
+      panel.innerHTML = `
+        <p><strong>Tap a ${escape(T.words.unit)} to give the ${escape(c.name)} ${c.face} to.</strong> ${escape(c.blurb)}</p>
+        <div class="row"><button class="btn quiet" data-do="putback">Put the card back</button></div>`;
     } else {
+      const canBuy = S.can_buy_pick(run);
+      const left = S.max_bought - run.bought;
       panel.innerHTML = `
-        <p><strong>Place your stone men.</strong> Drag one, or tap one and then tap a square. Bottom half only.</p>
-        <div class="row"><button class="btn" data-do="fight">Fight</button></div>`;
+        <p><strong>${escape(T.copy.place)}</strong></p>
+        <div class="row">
+          <button class="btn" data-do="fight">Fight</button>
+          ${left > 0 ? `<button class="btn quiet small" data-do="buy" ${canBuy ? '' : 'disabled'}>Another card · ${S.pick_cost} ✨</button>` : ''}
+        </div>`;
     }
   } else if (mode === 'fight') {
     panel.innerHTML = `
       <div class="ticker"><small>Commentary</small><span id="ticker">${escape(tickerLine)}</span></div>
-      <p><strong>Tap a square to bless it.</strong> Glowing ✨ means you can afford it.</p>`;
+      <div class="row">
+        <p style="flex:1"><strong>${escape(T.copy.bless)}</strong> Glowing ✨ means you can afford it.</p>
+        <button class="btn quiet small" data-do="speed">${fast ? '▶▶ ×2' : '▶ ×1'}</button>
+      </div>`;
   } else if (mode === 'result') {
     const toll = F.toll(fight);
     const left = F.count(fight, new F.Away());
-    const seasonOver = ['won', 'lost'].includes(S.stage_name(next));
+    const over = ['won', 'lost'].includes(S.stage_name(next));
     const line =
       left === 0
-        ? `<strong>Flock beaten.</strong> No chickens left standing, so no Dominance lost.`
-        : `<strong>${left} ${left === 1 ? 'chicken' : 'chickens'} still standing.</strong> They take ${toll} Dominance.`;
+        ? `<strong>${escape(T.copy.flockBeaten)}</strong>`
+        : `<strong>${left} ${left === 1 ? T.words.enemy : T.words.enemies} still standing.</strong> They take ${toll} ${T.words.score}.`;
+    const lost = lastFallen.length
+      ? `Lost: ${escape(lastFallen.join(', '))}.`
+      : escape(T.copy.noneLost);
+    const bonus = over ? '' : ` Plus ${S.round_bonus} for completing the round.`;
     panel.innerHTML = `
       <p class="result">${line}</p>
-      <p>You earned ${fight.earned} Divinity and blessed the ground ${fight.empowers} ${fight.empowers === 1 ? 'time' : 'times'}. What you didn't spend drains away.</p>
-      <div class="row"><button class="btn" data-do="next">${seasonOver ? 'Final whistle' : 'Next fixture'}</button></div>`;
+      <p>${lost} You earned ${fight.earned} ${T.words.currency} from the fight.${bonus}</p>
+      <div class="row"><button class="btn" data-do="next">${over ? 'Final whistle' : lastFallen.length ? 'See to the dead' : 'On to the cards'}</button></div>`;
   } else {
     panel.innerHTML = '';
   }
@@ -316,6 +364,7 @@ function soldierAt(col, row) {
 function act(change) {
   run = change;
   saveRun();
+  renderHud();
   renderPanel();
 }
 
@@ -326,10 +375,10 @@ board.addEventListener('pointerdown', (event) => {
     bless(at.col, at.row);
     return;
   }
-  if (mode !== 'prepare') return;
+  if (mode !== 'prepare' || stage() === 'raising') return;
   const soldier = soldierAt(at.col, at.row);
-  if (stage() === 'carving') {
-    if (soldier) act(S.carve(run, soldier.id));
+  if (stage() === 'applying') {
+    if (soldier) act(S.apply(run, soldier.id));
     return;
   }
   if (soldier) {
@@ -349,7 +398,7 @@ board.addEventListener('pointermove', (event) => {
   if (at.col !== drag.from.col || at.row !== drag.from.row) drag.moved = true;
 });
 
-function drop(event) {
+board.addEventListener('pointerup', (event) => {
   if (!drag) return;
   const at = cellAt(event);
   const { id, from, moved } = drag;
@@ -364,9 +413,8 @@ function drop(event) {
   } else {
     selected = selected === id ? null : id;
   }
-}
+});
 
-board.addEventListener('pointerup', drop);
 board.addEventListener('pointercancel', () => {
   drag = null;
 });
@@ -389,22 +437,25 @@ function bless(col, row) {
 
 document.addEventListener('click', (event) => {
   const button = event.target.closest('[data-do]');
-  if (!button) return;
+  if (!button || button.disabled) return;
   switch (button.dataset.do) {
     case 'new':
-      run = S.new_run(Math.floor(Math.random() * 2_000_000_000) + 1);
-      startPrepare();
+      if (loadRun() && mode === 'title' && !confirm('Start a new season? The one in progress will be lost.')) break;
+      run = S.new_run(freshSeed());
+      enter();
       break;
     case 'continue':
-      run = loadRun() ?? S.new_run(Math.floor(Math.random() * 2_000_000_000) + 1);
-      startPrepare();
+      run = loadRun() ?? S.new_run(freshSeed());
+      enter();
       break;
     case 'title':
       showTitle();
       break;
-    case 'noticed':
-      overlay.hidden = true;
-      mode = 'prepare';
+    case 'copy':
+      navigator.clipboard?.writeText(resultText()).then(
+        () => (button.textContent = 'Copied'),
+        () => (button.textContent = "Couldn't copy"),
+      );
       break;
     case 'pick':
       act(S.pick(run, Number(button.dataset.index)));
@@ -412,8 +463,25 @@ document.addEventListener('click', (event) => {
     case 'putback':
       act(S.put_back(run));
       break;
+    case 'raise':
+      act(S.raise(run, Number(button.dataset.id)));
+      break;
+    case 'buried':
+      act(S.done_raising(run));
+      break;
+    case 'buy':
+      act(S.buy_pick(run));
+      break;
     case 'fight':
+      if (stage() !== 'ready') break;
+      run = S.begin(run);
+      // Saved as started, so reloading the page can't take the fight back.
+      saveRun();
       startFight();
+      break;
+    case 'speed':
+      fast = !fast;
+      renderPanel();
       break;
     case 'next':
       afterResult();
@@ -436,26 +504,73 @@ function renderSound() {
 
 // ------------------------------------------------------------------- Tick
 
-function step() {
-  for (const f of floaters) f.life -= 0.07;
-  floaters = floaters.filter((f) => f.life > 0);
-  for (const s of sparks) s.life -= 0.34;
-  sparks = sparks.filter((s) => s.life > 0);
+/// How a unit is drawn: where it is sliding from and to, and any lunge or
+/// flinch in progress. The rules only know whole squares; this is the
+/// movement in between.
+function actorFor(u, now) {
+  let a = actors.get(u.id);
+  if (!a) {
+    a = { col: u.col, row: u.row, fromX: u.col, fromY: u.row, movedAt: -1e9, moveMs: 1, lungeAt: -1e9, lx: 0, ly: 0, hitAt: -1e9 };
+    actors.set(u.id, a);
+  }
+  if (a.col !== u.col || a.row !== u.row) {
+    const at = placeOf(a, now);
+    a.fromX = at.x;
+    a.fromY = at.y;
+    a.col = u.col;
+    a.row = u.row;
+    a.movedAt = now;
+    a.moveMs = Math.max(120, Math.min(700, (u.stride * 1000) / (fast ? 2 : 1)));
+  }
+  return a;
+}
 
-  if (mode !== 'fight') return;
-  before = new Map(fight.units.toArray().map((u) => [u.id, { x: u.x, y: u.y }]));
+function placeOf(a, now) {
+  const t = Math.min(1, (now - a.movedAt) / a.moveMs);
+  const ease = t * (2 - t);
+  let x = a.fromX + (a.col - a.fromX) * ease;
+  let y = a.fromY + (a.row - a.fromY) * ease;
+  // A lunge: out towards the target and back.
+  const l = (now - a.lungeAt) / 240;
+  if (l >= 0 && l < 1) {
+    const reach = Math.sin(l * Math.PI) * 0.38;
+    x += a.lx * reach;
+    y += a.ly * reach;
+  }
+  // A flinch: a short shake when hit.
+  const h = (now - a.hitAt) / 200;
+  if (h >= 0 && h < 1) x += Math.sin(h * Math.PI * 4) * 0.06 * (1 - h);
+  return { x, y, flash: h >= 0 && h < 0.5 };
+}
+
+function tick() {
+  const now = performance.now();
+  for (const u of fight.units.toArray()) actorFor(u, now);
   fight = F.step(fight);
+  for (const u of fight.units.toArray()) actorFor(u, now);
 
   for (const e of fight.events.toArray()) {
     if (e instanceof F.Struck) {
-      sparks.push({ x: e.x, y: e.y, life: 1 });
+      const by = actors.get(e.by);
+      const target = actors.get(e.target);
+      const dx = e.col - e.from_col;
+      const dy = e.row - e.from_row;
+      const far = Math.hypot(dx, dy) || 1;
+      if (e.thrown) {
+        shots.push({ x0: e.from_col, y0: e.from_row, x1: e.col, y1: e.row, at: now, ms: 60 * far + 80, target: e.target });
+        if (by) Object.assign(by, { lungeAt: now, lx: (-dx / far) * 0.4, ly: (-dy / far) * 0.4 });
+      } else {
+        if (by) Object.assign(by, { lungeAt: now, lx: dx / far, ly: dy / far });
+        if (target) target.hitAt = now + 110;
+      }
     } else if (e instanceof F.Fell) {
+      actors.delete(e.id);
       if (e.side instanceof F.Away) {
-        floaters.push({ x: e.x, y: e.y, text: `+${e.paid} ✨`, life: 1, colour: '#ffd166' });
+        floaters.push({ x: e.col + 0.5, y: e.row + 0.5, text: `+${e.paid} ✨`, life: 1, colour: '#ffd166' });
         say(pick(e.role instanceof F.Boss ? T.commentary.bossFell : T.commentary.awayFell), e.role instanceof F.Boss);
       } else {
-        floaters.push({ x: e.x, y: e.y, text: '💥', life: 1, colour: '#ef6f6c' });
-        say(pick(T.commentary.homeFell));
+        floaters.push({ x: e.col + 0.5, y: e.row + 0.5, text: '💥', life: 1, colour: '#ef6f6c' });
+        say(pick(T.commentary.homeFell(nameOf(e.id))));
         const turtle = $('turtle');
         turtle.classList.remove('flinch');
         void turtle.offsetWidth;
@@ -465,6 +580,13 @@ function step() {
   }
   renderDivinity();
   if (F.outcome_name(fight) !== 'running') endFight();
+}
+
+function step() {
+  for (const f of floaters) f.life -= 0.07;
+  floaters = floaters.filter((f) => f.life > 0);
+  if (mode === 'fight') tick();
+  if (mode === 'fight' && fast) tick();
 }
 
 // ------------------------------------------------------------------- Draw
@@ -479,19 +601,31 @@ function sizeBoard() {
 function drawGround() {
   for (let row = 0; row < ROWS; row++) {
     for (let col = 0; col < COLS; col++) {
-      const home = row >= S.home_row;
       const dark = (col + row) % 2 === 0;
-      ctx.fillStyle = home ? (dark ? '#2f4858' : '#345266') : dark ? '#4a3f35' : '#55493d';
-      ctx.fillRect(col * CELL, row * CELL, CELL, CELL);
+      const x = col * CELL;
+      const y = row * CELL;
+      if (rough.has(F.cell(col, row))) {
+        ctx.fillStyle = dark ? '#1a2029' : '#1d242e';
+        ctx.fillRect(x, y, CELL, CELL);
+        // Rubble: a few fixed specks so rough ground reads as rough.
+        ctx.fillStyle = 'rgba(255,255,255,0.09)';
+        for (let i = 0; i < 4; i++) {
+          const k = (col * 31 + row * 17 + i * 13) % 23;
+          ctx.fillRect(x + 6 + ((k * 7) % 36), y + 6 + ((k * 11) % 36), 5 + (k % 4), 3 + (k % 3));
+        }
+      } else if (col < S.home_cols) {
+        ctx.fillStyle = dark ? '#2f4858' : '#345266';
+        ctx.fillRect(x, y, CELL, CELL);
+      } else if (col >= S.home_cols + S.gap_cols) {
+        ctx.fillStyle = dark ? '#4a3f35' : '#55493d';
+        ctx.fillRect(x, y, CELL, CELL);
+      } else {
+        // A path through no man's land.
+        ctx.fillStyle = dark ? '#8a7a55' : '#96855e';
+        ctx.fillRect(x, y, CELL, CELL);
+      }
     }
   }
-  ctx.strokeStyle = 'rgba(255,255,255,0.25)';
-  ctx.setLineDash([6, 6]);
-  ctx.beginPath();
-  ctx.moveTo(0, S.home_row * CELL);
-  ctx.lineTo(COLS * CELL, S.home_row * CELL);
-  ctx.stroke();
-  ctx.setLineDash([]);
 }
 
 function drawPatches() {
@@ -500,7 +634,7 @@ function drawPatches() {
     const left = p.until - fight.tick;
     if (left <= 0) continue;
     const fade = Math.min(1, left / 10);
-    const pulse = 0.28 + 0.08 * Math.sin(performance.now() / 140);
+    const pulse = 0.26 + 0.08 * Math.sin(performance.now() / 140);
     ctx.fillStyle = `rgba(255, 209, 102, ${pulse * fade})`;
     ctx.strokeStyle = `rgba(255, 209, 102, ${0.9 * fade})`;
     ctx.lineWidth = 2;
@@ -513,92 +647,138 @@ function drawPatches() {
   }
 }
 
-function drawFace(face, x, y, size) {
+function drawFace(face, x, y, size, wide = 1, tall = 1, flip = false) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(flip ? -wide : wide, tall);
   ctx.font = `${size}px system-ui, "Apple Color Emoji", "Segoe UI Emoji", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = '#fff';
-  ctx.fillText(face, x, y + size * 0.06);
+  ctx.fillText(face, 0, size * 0.06);
+  ctx.restore();
 }
 
 function drawHealth(x, y, width, share, colour) {
-  ctx.fillStyle = 'rgba(0,0,0,0.55)';
-  ctx.fillRect(x - width / 2, y, width, 5);
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x - width / 2, y, width, 4);
   ctx.fillStyle = colour;
-  ctx.fillRect(x - width / 2, y, width * Math.max(0, Math.min(1, share)), 5);
+  ctx.fillRect(x - width / 2, y, width * Math.max(0, Math.min(1, share)), 4);
 }
 
-function drawHome(x, y, build, role, share, glow, lifted) {
+function drawPips(x, y, level) {
+  ctx.fillStyle = '#ffd166';
+  for (let i = 0; i < level - 1; i++) {
+    ctx.beginPath();
+    ctx.arc(x + (i - (level - 2) / 2) * 7, y, 2.6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/// A stone man: no ring. The build is the shape, and a small tinted shadow
+/// on the ground.
+function drawHome(x, y, build, role, level, share, o = {}) {
   const b = T.builds[build] ?? T.builds.heavy;
-  const px = x * CELL;
-  const py = y * CELL;
+  const px = (x + 0.5) * CELL;
+  const py = (y + 0.5) * CELL;
   ctx.beginPath();
-  ctx.arc(px, py, CELL * 0.4, 0, Math.PI * 2);
-  ctx.fillStyle = glow ? 'rgba(255, 209, 102, 0.45)' : 'rgba(0,0,0,0.3)';
+  ctx.ellipse(px, py + CELL * 0.33, CELL * 0.3 * b.wide, CELL * 0.1, 0, 0, Math.PI * 2);
+  ctx.fillStyle = b.colour;
+  ctx.globalAlpha = o.lifted ? 0.95 : 0.55;
   ctx.fill();
-  ctx.lineWidth = lifted ? 4 : 3;
-  ctx.strokeStyle = lifted ? '#fff' : b.colour;
-  ctx.stroke();
-  drawFace(T.homeFace, px, py, CELL * 0.5);
+  ctx.globalAlpha = 1;
+  if (o.glow || o.lifted) {
+    ctx.shadowColor = o.lifted ? '#ffffff' : '#ffd166';
+    ctx.shadowBlur = 14;
+  }
+  if (o.flash) ctx.filter = 'brightness(2.2)';
+  drawFace(T.homeFace, px, py - (o.lifted ? 4 : 0), CELL * 0.68, b.wide, b.tall);
+  ctx.filter = 'none';
+  ctx.shadowBlur = 0;
   const badge = T.carvings[role]?.badge;
-  if (badge) drawFace(badge, px + CELL * 0.27, py - CELL * 0.25, CELL * 0.3);
+  if (badge) drawFace(badge, px + CELL * 0.3, py - CELL * 0.26, CELL * 0.32);
+  drawPips(px, py - CELL * 0.42, level);
   if (share !== null) drawHealth(px, py + CELL * 0.4, CELL * 0.7, share, '#6fe3a5');
 }
 
-function drawAway(x, y, role, share) {
+function drawAway(x, y, role, level, share, flash) {
   const a = T.away[role] ?? T.away.plain;
-  const px = x * CELL;
-  const py = y * CELL;
-  drawFace(a.face, px, py, CELL * 0.62 * a.size);
-  if (share !== null) drawHealth(px, py + CELL * 0.36 * a.size, CELL * 0.6 * a.size, share, '#ef6f6c');
+  const px = (x + 0.5) * CELL;
+  const py = (y + 0.5) * CELL;
+  const size = CELL * 0.66 * a.size * (1 + 0.08 * (level - 1));
+  if (flash) ctx.filter = 'brightness(2.2)';
+  // Chicken faces look left as drawn, which is the way they are going.
+  drawFace(a.face, px, py, size);
+  ctx.filter = 'none';
+  drawPips(px, py - size * 0.62, level);
+  if (share !== null) drawHealth(px, py + size * 0.56, CELL * 0.6 * a.size, share, '#ef6f6c');
 }
 
-function draw(alpha) {
+function draw() {
+  const now = performance.now();
   ctx.clearRect(0, 0, COLS * CELL, ROWS * CELL);
   drawGround();
   if (!run) return;
-  const builds = new Map(run.army.toArray().map((s) => [s.id, S.build_name(s.build)]));
+  const army = run.army.toArray();
+  const builds = new Map(army.map((s) => [s.id, S.build_name(s.build)]));
 
   if (fight) {
     drawPatches();
-    for (const u of fight.units.toArray()) {
-      const was = before.get(u.id) ?? u;
-      const t = mode === 'fight' ? alpha : 1;
-      const x = was.x + (u.x - was.x) * t;
-      const y = was.y + (u.y - was.y) * t;
+    // Back rows first, so units lower down the screen overlap those above.
+    const units = fight.units.toArray().slice().sort((a, b) => a.row - b.row);
+    for (const u of units) {
+      const at = placeOf(actorFor(u, now), now);
       const share = u.hp / u.max_hp;
       const role = F.role_name(u.role);
       if (F.is_home(u)) {
-        const glow = F.blessed(fight, Math.floor(u.x), Math.floor(u.y));
-        drawHome(x, y, builds.get(u.id), role, share, glow, false);
+        drawHome(at.x, at.y, builds.get(u.id), role, u.level, share, { glow: F.blessed(fight, u.col, u.row), flash: at.flash });
       } else {
-        drawAway(x, y, role, share);
+        drawAway(at.x, at.y, role, u.level, share, at.flash);
       }
     }
+    shots = shots.filter((s) => {
+      const t = (now - s.at) / s.ms;
+      if (t >= 1) {
+        const target = actors.get(s.target);
+        if (target) target.hitAt = now;
+        return false;
+      }
+      const x = (s.x0 + (s.x1 - s.x0) * t + 0.5) * CELL;
+      const y = (s.y0 + (s.y1 - s.y0) * t + 0.5) * CELL - Math.sin(t * Math.PI) * CELL * 0.5;
+      ctx.beginPath();
+      ctx.arc(x, y, 3.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#d9d2c2';
+      ctx.fill();
+      return true;
+    });
   } else {
-    for (const u of S.away_units(run.fixture).toArray()) drawAway(u.x, u.y, F.role_name(u.role), null);
-    const carving = stage() === 'carving';
-    for (const s of run.army.toArray()) {
+    for (const u of S.away_units(run.fixture).toArray()) drawAway(u.col, u.row, F.role_name(u.role), u.level, null, false);
+    const applying = stage() === 'applying';
+    const blink = Math.sin(now / 180) > 0;
+    for (const s of army) {
       if (drag && drag.moved && drag.id === s.id) continue;
-      const pulse = carving && Math.sin(performance.now() / 180) > 0;
-      drawHome(s.col + 0.5, s.row + 0.5, S.build_name(s.build), F.role_name(s.role), null, pulse, selected === s.id);
+      drawHome(s.col, s.row, S.build_name(s.build), F.role_name(s.role), s.level, null, {
+        glow: applying && blink && S.fits(run, s.id),
+        lifted: selected === s.id,
+      });
     }
     if (drag && drag.moved) {
       const s = drag.from;
-      drawHome(drag.x, drag.y, S.build_name(s.build), F.role_name(s.role), null, false, true);
+      drawHome(drag.x - 0.5, drag.y - 0.5, S.build_name(s.build), F.role_name(s.role), s.level, null, { lifted: true });
+    }
+    const named = selected !== null ? army.find((s) => s.id === selected) : null;
+    if (named) {
+      ctx.font = `600 11px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fff';
+      ctx.fillText(nameOf(named.id), (named.col + 0.5) * CELL, (named.row + 0.5) * CELL + CELL * 0.46);
     }
   }
 
-  for (const s of sparks) {
-    ctx.beginPath();
-    ctx.arc(s.x * CELL, s.y * CELL, CELL * 0.3 * (1.2 - s.life), 0, Math.PI * 2);
-    ctx.strokeStyle = `rgba(255,255,255,${s.life * 0.8})`;
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
   for (const f of floaters) {
     ctx.globalAlpha = Math.max(0, f.life);
-    ctx.font = `700 ${CELL * 0.32}px system-ui, sans-serif`;
+    ctx.font = `700 ${CELL * 0.34}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = f.colour;

@@ -1,8 +1,10 @@
 # Game 3: stone men vs the League of Chickens
 
-Status: a first build exists in `league-of-chickens/`. This is the third
-draft of the plan. It takes in what David saw when he played that build. The
-changes below are not built yet.
+Status: the second build is in `league-of-chickens/`. It builds this third
+draft of the plan. [What the second build is](#what-the-second-build-is)
+says what went in, what was left out, and where the numbers ended up. Where
+that section and a _Suggestion_ further down disagree, the build follows that
+section.
 
 - [Feedback loop 1](game-3-feedback-1.md) was on the first draft.
 - [Feedback loop 2](game-3-feedback-2.md) is the red team on this draft, as
@@ -65,6 +67,66 @@ What David said after playing it:
 - Card selection feels very limiting.
 - The units need attack animation, and the circles round them should go.
 
+## What the second build is
+
+Built from David's eight changes and his note on resurrection, with the
+points all five red team seats agreed on in loop 2.
+
+**In**
+
+- A board 12 squares wide and 6 tall. Your side is 4 columns, no man's land
+  is 4, the chickens' side is 4. It works with the phone upright or
+  sideways.
+- No man's land with two paths through it, now and then three, different
+  every round. Paths never share a square. Units stand on whole squares, one
+  to a square, and find their way round rough ground and round each other. A
+  unit in a path blocks it.
+- Start with nobody. Draft three. One free pick a round after that.
+- The dead are gone unless you pay to bring them back, straight after the
+  fight and before the cards.
+- Divinity carries over. 5 to start, 5 for completing each round.
+- One new card before fixtures 2, 3, 4 and 5: Shieldbearer, Slinger,
+  Promotion (a level), Stalker.
+- Chickens with levels of their own. A dead chicken pays its base value
+  times its own level.
+- Attack animation: a lunge, a flinch, a thrown stone. No circles. Each
+  build has its own shape.
+- Every stone man has a name. The end screen has a result you can copy.
+- A times-two speed button during the fight.
+- A fight is saved as started the moment it starts, so reloading the page
+  can't take it back.
+
+**Left out, on the red team's advice**
+
+- Flyers and the second miracle. All five seats said cut.
+- A new card at fixture 6, and the pity rule.
+
+**Where the numbers ended up**
+
+| Thing | Draft said | Build has | Why |
+| --- | --- | --- | --- |
+| Board | 14 by 6 | 12 by 6 | Bigger squares on an upright phone |
+| Fight limit | 30 seconds | 45 seconds | There's further to walk |
+| Blessed Ground | 5, 8, 11; 4 seconds; 50% more damage | 4, 6, 8; 6 seconds; double damage | At the old price nobody sensible would bless |
+| Resurrection | 6, plus 3 carved, plus 3 a level | 10, plus 4 carved, plus 4 a level | At 6, hoarding for the dead beat everything |
+| Extra pick | 8, up to three | 12, up to three | Same reason |
+| Slinger range | not set | 5 squares | Has to reach across a 4-square gap |
+
+**What the balance run says.** Forty seasons each, cards picked at random,
+nobody repositioned. The code is `league-of-chickens/sim.mjs`.
+
+| Player | Seasons won |
+| --- | --- |
+| Does nothing: never blesses, raises or buys | 0% |
+| Hoarder: never blesses, spends it all on the dead and on picks | 38% |
+| Spender: blesses twice a fight, raises the dead, buys picks | 50% |
+
+Blessing a path is now the better use of Divinity, which is the first time
+the numbers have said so. Fixture 6 is still much harder than the rest: it
+takes 14 to 15 of the 20 Dominance on average. Forty seasons is a small
+sample, and no bot moves its stone men to cover the paths, which is the
+thing a person would do.
+
 ## What changes in this draft
 
 David's eight notes, in his order. Each one is expanded in its own section
@@ -94,11 +156,11 @@ a narrow corridor.
 _Suggestion:_ turn it on its side and stretch it. 14 squares wide, 6 tall.
 Stone men on the left, chickens on the right.
 
-| Columns | What's there |
-| --- | --- |
-| 1 to 4 | Your side. You place stone men here. |
-| 5 to 10 | No man's land. |
-| 11 to 14 | The chickens' side. |
+| Columns  | What's there                         |
+| -------- | ------------------------------------ |
+| 1 to 4   | Your side. You place stone men here. |
+| 5 to 10  | No man's land.                       |
+| 11 to 14 | The chickens' side.                  |
 
 That's 84 squares where the first build has 48, with units drawn at a little
 over half the size.
@@ -140,7 +202,7 @@ What's open:
   _Suggestion:_ both sides walk in, and the fight happens wherever they meet.
   That is usually inside a path, which is the point.
 - Can a path be blocked by a unit standing in it? _Suggestion:_ yes. One
-  square wide means one unit wide. A Shieldbearer in a path is a door.
+  square wide means o0.....00ne unit wide. A Shieldbearer in a path is a door.
 
 ### 3. Start with nothing, then draft
 
@@ -196,11 +258,11 @@ out three.
 
 **Out**
 
-| When | What | Cost |
-| --- | --- | --- |
-| During the fight | Blessed Ground | 5, then 8, then 11 within one fight |
-| End of the round, first | Resurrect a stone man | 6 and up. See 4 |
-| End of the round, second | Extra card picks | _Suggestion:_ 8 each |
+| When                     | What                  | Cost                                |
+| ------------------------ | --------------------- | ----------------------------------- |
+| During the fight         | Blessed Ground        | 5, then 8, then 11 within one fight |
+| End of the round, first  | Resurrect a stone man | 6 and up. See 4                     |
+| End of the round, second | Extra card picks      | _Suggestion:_ 8 each                |
 
 Whatever you don't spend comes with you into the next round.
 
@@ -237,15 +299,15 @@ them every week.
 
 _Suggestion:_
 
-| Before | New in your deck | New in the League |
-| --- | --- | --- |
-| The draft | Boulder (health), Flint (attack), Pebble (speed) | |
-| Fixture 1 | | Hens |
-| Fixture 2 | Shieldbearer chisel: draws attacks | Chicks: fast, weak, lots of them |
-| Fixture 3 | Slinger chisel: throws across no man's land | A boss |
-| Fixture 4 | Level up: one stone man gains a level | Roosters: speed up the flock |
-| Fixture 5 | Stalker chisel: goes for chicks and roosters | Flyers: cross no man's land without a path |
-| Fixture 6 | A second miracle to cast mid-fight | The League champions |
+| Before    | New in your deck                                 | New in the League                          |
+| --------- | ------------------------------------------------ | ------------------------------------------ |
+| The draft | Boulder (health), Flint (attack), Pebble (speed) |                                            |
+| Fixture 1 |                                                  | Hens                                       |
+| Fixture 2 | Shieldbearer chisel: draws attacks               | Chicks: fast, weak, lots of them           |
+| Fixture 3 | Slinger chisel: throws across no man's land      | A boss                                     |
+| Fixture 4 | Level up: one stone man gains a level            | Roosters: speed up the flock               |
+| Fixture 5 | Stalker chisel: goes for chicks and roosters     | Flyers: cross no man's land without a path |
+| Fixture 6 | A second miracle to cast mid-fight               | The League champions                       |
 
 Everything in the "new" columns is a suggestion. The Level up card, Flyers
 and the second miracle are new ideas in this draft and nobody has argued with
@@ -285,11 +347,11 @@ chicken pays out by its own level.**
 - Payout is base value times that chicken's level.
 
 | Chicken | Base Divinity |
-| --- | --- |
-| Chick | 1 |
-| Hen | 2 |
-| Rooster | 5 |
-| Boss | 15 |
+| ------- | ------------- |
+| Chick   | 1             |
+| Hen     | 2             |
+| Rooster | 5             |
+| Boss    | 15            |
 
 - Stone men have levels too, raised by the Level up card. _Suggestion:_ a
   level adds health and attack.
