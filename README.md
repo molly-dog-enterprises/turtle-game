@@ -78,14 +78,16 @@ The third game: a five-minute auto-battler. You are a god, your army is small
 stone men, and a league of chickens wants the world. The title is a
 placeholder. The plan is in `docs/game-3.md`.
 
-- You start with nobody. Draft three stone men, then pick one card a round.
+- You start with nobody. Draft three stone men for free. After that, each
+  round's market has five cards, each with its own price.
 - The board is wide: your side, no man's land, their side. Two paths cross no
   man's land and they change every round, so where you stand matters.
 - They fight on their own. Every chicken that dies pays you Divinity. Tap a
   square to bless it and its neighbours for 6 seconds: stone men there hit
   twice as hard and take half. Blessings cost 4, then 6, then 8.
-- After the fight, Divinity brings back your dead (there and then, or never)
-  and buys extra cards. What you keep carries over.
+- After the fight, Divinity brings back your dead (there and then, or never;
+  each one dearer than the last) and buys cards. What you keep carries over.
+- Double-tap a stone man to make him hold his ground behind a small shield.
 - Every chicken left standing takes World Dominance. Hit zero and the
   chickens rename the world until you win a season.
 - A new card joins the deck before fixtures 2 to 5.
@@ -96,7 +98,7 @@ name and line of copy is in `league-of-chickens/theme.js`.
 
 ```sh
 cd league-of-chickens
-gleam test                            # 39 tests
+gleam test                            # 47 tests
 gleam build && node sim.mjs 40        # play 40 seasons with no screen (slow)
 rm -rf js && cp -R build/dev/javascript js
 rm -rf js/fingerprint js/gleeunit js/*/_gleam_artefacts js/gleam_version

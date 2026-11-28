@@ -2,8 +2,9 @@
 //// to hold on to.
 ////
 //// You start with nobody and pick three. After each fight the dead are gone
-//// unless you pay Divinity to bring them back, there and then. Then you pick
-//// a card, and can buy more picks. Divinity carries over all season.
+//// unless you pay Divinity to bring them back, there and then. Then the
+//// market opens: five cards, each with its own price. Divinity carries over
+//// all season.
 ////
 //// Theme is data. The rules know builds, roles, cards and numbers. What they
 //// are called on screen is the shell's business.
@@ -24,24 +25,23 @@ pub const starting_dominance = 20
 
 pub const starting_divinity = 5
 
-/// Paid for completing a round, as long as the world is still yours.
-pub const round_bonus = 5
+/// Paid for completing a round, as long as the world is still yours. It
+/// always covers the cheapest new unit in the market.
+pub const round_bonus = 8
 
-/// Picks before the first fixture: the draft.
+/// Free picks before the first fixture: the draft.
 pub const draft_picks = 3
 
-pub const pick_cost = 12
-
-/// Extra picks you can buy in one round, on top of the free one.
-pub const max_bought = 3
+/// Cards on sale each round.
+pub const market_size = 5
 
 pub const max_level = 3
 
-/// The player's side is columns 0 to 3.
-pub const home_cols = 4
+/// The player's side is columns 0 to 2.
+pub const home_cols = 3
 
-/// No man's land is columns 4 to 7. The other side is 8 to 11.
-pub const gap_cols = 4
+/// No man's land is columns 3 to 10. The other side is 11 to 13.
+pub const gap_cols = 8
 
 pub type Build {
   /// More health.
@@ -53,7 +53,16 @@ pub type Build {
 }
 
 pub type Soldier {
-  Soldier(id: Int, build: Build, role: Role, level: Int, col: Int, row: Int)
+  Soldier(
+    id: Int,
+    build: Build,
+    role: Role,
+    level: Int,
+    /// Told to stand its ground and let the enemy come.
+    hold: Bool,
+    col: Int,
+    row: Int,
+  )
 }
 
 pub type Card {
@@ -65,11 +74,11 @@ pub type Card {
 pub type Stage {
   /// The fight is over. Bring back the dead, or don't.
   Raising
-  /// Pick one of the three cards.
+  /// The draft: pick one of the three cards, for nothing.
   Choosing
-  /// You took a card that needs someone to use it on.
+  /// You're buying a card that needs someone to use it on.
   Applying(card: Card)
-  /// Place your side, buy more picks, start the fight.
+  /// Place your side, buy from the market, start the fight.
   Ready
   /// The fight has started. There is no going back to Ready.
   Fighting
@@ -87,11 +96,12 @@ pub type Run {
     ground: Int,
     next_id: Int,
     beaten: Int,
-    /// Picks still to take before Ready.
+    /// Free draft picks still to take.
     picks: Int,
-    /// Extra picks bought this round.
-    bought: Int,
+    /// How many of the dead have been brought back this round.
+    raised: Int,
     stage: Stage,
+    /// The draft hand while Choosing. Otherwise the cards left in the market.
     hand: List(Card),
     army: List(Soldier),
     /// Who died in the fight just finished.
@@ -101,11 +111,10 @@ pub type Run {
 
 // ---------------------------------------------------------------- Starting
 
-/// A new season: nobody on your side, and three picks to change that.
+/// A new season: nobody on your side, and three free picks to change that.
 pub fn new_run(seed: Int) -> Run {
   let seed = rng.next(seed)
   let ground = rng.next(seed + 77)
-  let #(hand, seed) = deal(seed, 1, True)
   Run(
     fixture: 1,
     dominance: starting_dominance,
@@ -115,9 +124,9 @@ pub fn new_run(seed: Int) -> Run {
     next_id: 1,
     beaten: 0,
     picks: draft_picks,
-    bought: 0,
+    raised: 0,
     stage: Choosing,
-    hand: hand,
+    hand: pool(1),
     army: [],
     fallen: [],
   )
@@ -125,8 +134,8 @@ pub fn new_run(seed: Int) -> Run {
 
 // ------------------------------------------------------------------- Cards
 
-/// The cards in the deck before each fixture. One new kind joins before
-/// fixtures 2, 3, 4 and 5.
+/// The kinds of card in the deck before each fixture. One new kind joins
+/// before fixtures 2, 3, 4 and 5.
 pub fn pool(fixture: Int) -> List(Card) {
   let base = [Recruit(Heavy), Recruit(Sharp), Recruit(Swift)]
   let added = [
@@ -155,40 +164,72 @@ pub fn new_card(fixture: Int) -> Result(Card, Nil) {
   }
 }
 
-fn nth(cards: List(Card), n: Int) -> Card {
-  case list.drop(cards, n) {
-    [card, ..] -> card
-    [] -> Recruit(Heavy)
+/// What a card costs in the market. Every card has its own price.
+pub fn price(card: Card) -> Int {
+  case card {
+    Recruit(Swift) -> 7
+    Recruit(Sharp) -> 8
+    Recruit(Heavy) -> 8
+    Chisel(Guard) -> 6
+    Chisel(Ranged) -> 8
+    Chisel(Flanker) -> 9
+    Chisel(_) -> 8
+    LevelUp -> 10
   }
 }
 
-/// Take a card from the pool that isn't in the hand yet, starting at a
-/// random place and walking along until one is found.
-fn draw(seed: Int, from: List(Card), hand: List(Card)) -> Card {
-  let size = list.length(from)
-  let start = rng.below(seed, size)
-  let order = list.append(list.drop(from, start), list.take(from, start))
-  case list.find(order, fn(c) { !list.contains(hand, c) }) {
-    Ok(card) -> card
-    Error(Nil) -> nth(from, start)
+fn nth(cards: List(Card), n: Int) -> Result(Card, Nil) {
+  case n >= 0, list.drop(cards, n) {
+    True, [card, ..] -> Ok(card)
+    _, _ -> Error(Nil)
   }
 }
 
-/// Deal three different cards. The first is always a new unit, so a hand can
-/// never leave you with nobody. With nobody on your side, all three are.
-pub fn deal(seed: Int, fixture: Int, alone: Bool) -> #(List(Card), Int) {
+fn without(cards: List(Card), card: Card) -> List(Card) {
+  case cards {
+    [] -> []
+    [first, ..rest] if first == card -> rest
+    [first, ..rest] -> [first, ..without(rest, card)]
+  }
+}
+
+fn draws(seed: Int, from: List(Card), n: Int) -> #(List(Card), Int) {
+  case n <= 0 {
+    True -> #([], seed)
+    False -> {
+      let seed = rng.next(seed)
+      let card =
+        nth(from, rng.below(seed, list.length(from)))
+        |> result.unwrap(Recruit(Swift))
+      let #(rest, seed) = draws(seed, from, n - 1)
+      #([card, ..rest], seed)
+    }
+  }
+}
+
+/// Stock the market: five cards. The first two are always different new
+/// units, so there is always somebody to hire. A card that is new this round
+/// is always there. The rest are drawn from the whole deck and can repeat. With nobody on your side, every card is a new
+/// unit, because nothing else would be any use.
+pub fn stock(seed: Int, fixture: Int, alone: Bool) -> #(List(Card), Int) {
   let recruits = pool(1)
   let all = case alone {
     True -> recruits
     False -> pool(fixture)
   }
   let s1 = rng.next(seed)
-  let s2 = rng.next(s1)
-  let s3 = rng.next(s2)
-  let first = draw(s1, recruits, [])
-  let second = draw(s2, all, [first])
-  let third = draw(s3, all, [first, second])
-  #([first, second, third], s3)
+  let start = rng.below(s1, 3)
+  let first = nth(recruits, start) |> result.unwrap(Recruit(Swift))
+  let second =
+    nth(recruits, { start + 1 + rng.below(s1 / 3, 2) } % 3)
+    |> result.unwrap(Recruit(Sharp))
+  // A card that has just joined the deck is always on sale that round.
+  let fresh = case alone, new_card(fixture) {
+    False, Ok(card) -> [card]
+    _, _ -> []
+  }
+  let #(rest, seed) = draws(s1, all, market_size - 2 - list.length(fresh))
+  #([first, second, ..list.append(fresh, rest)], seed)
 }
 
 fn occupied(army: List(Soldier), col: Int, row: Int) -> Bool {
@@ -199,43 +240,41 @@ fn occupied(army: List(Soldier), col: Int, row: Int) -> Bool {
 /// rows first.
 fn free_square(army: List(Soldier)) -> Result(#(Int, Int), Nil) {
   let squares =
-    list.flat_map([3, 2, 1, 0], fn(col) {
-      list.map([2, 3, 1, 4, 0, 5], fn(row) { #(col, row) })
+    list.flat_map([2, 1, 0], fn(col) {
+      list.map([3, 2, 4, 1, 5, 0, 6], fn(row) { #(col, row) })
     })
   list.find(squares, fn(sq) { !occupied(army, sq.0, sq.1) })
 }
 
-/// One pick is used up. Deal again if there are more, or get ready.
-fn after_pick(run: Run) -> Run {
-  case run.picks > 1 {
-    True -> {
-      let #(hand, seed) = deal(run.seed, run.fixture, run.army == [])
-      Run(..run, picks: run.picks - 1, seed: seed, hand: hand, stage: Choosing)
-    }
-    False -> Run(..run, picks: 0, hand: [], stage: Ready)
-  }
+fn enlist(run: Run, build: Build) -> Result(Run, Nil) {
+  use #(col, row) <- result.map(free_square(run.army))
+  Run(
+    ..run,
+    next_id: run.next_id + 1,
+    army: list.append(run.army, [
+      Soldier(run.next_id, build, Plain, 1, False, col, row),
+    ]),
+  )
 }
 
-/// Take a card from the hand. A new unit joins straight away. Any other card
-/// waits for you to choose who gets it.
+fn open_market(run: Run) -> Run {
+  let #(hand, seed) = stock(run.seed, run.fixture, run.army == [])
+  Run(..run, seed: seed, hand: hand, raised: 0, stage: Ready)
+}
+
+/// The draft: take one of the three for nothing. After the last pick the
+/// market opens.
 pub fn pick(run: Run, index: Int) -> Run {
-  case run.stage, list.drop(run.hand, index) {
-    Choosing, [Recruit(build), ..] if index >= 0 ->
-      case free_square(run.army) {
+  case run.stage, nth(run.hand, index) {
+    Choosing, Ok(Recruit(build)) ->
+      case enlist(run, build) {
         Error(Nil) -> run
-        Ok(#(col, row)) ->
-          after_pick(
-            Run(
-              ..run,
-              next_id: run.next_id + 1,
-              army: list.append(run.army, [
-                Soldier(run.next_id, build, Plain, 1, col, row),
-              ]),
-            ),
-          )
+        Ok(run) ->
+          case run.picks > 1 {
+            True -> Run(..run, picks: run.picks - 1)
+            False -> open_market(Run(..run, picks: 0))
+          }
       }
-    Choosing, [card, ..] if index >= 0 && run.army != [] ->
-      Run(..run, stage: Applying(card))
     _, _ -> run
   }
 }
@@ -248,58 +287,75 @@ fn can_take(s: Soldier, card: Card) -> Bool {
   }
 }
 
-/// Use the card you picked on one of your units.
+/// Can you buy the card in this slot of the market right now?
+pub fn can_buy(run: Run, index: Int) -> Bool {
+  case run.stage, nth(run.hand, index) {
+    Ready, Ok(card) ->
+      run.divinity >= price(card)
+      && case card {
+        Recruit(_) -> result.is_ok(free_square(run.army))
+        _ -> list.any(run.army, can_take(_, card))
+      }
+    _, _ -> False
+  }
+}
+
+/// Buy a card from the market. A new unit joins straight away. Any other
+/// card waits for you to choose who gets it, and you pay when you do.
+pub fn buy(run: Run, index: Int) -> Run {
+  case can_buy(run, index), nth(run.hand, index) {
+    True, Ok(Recruit(build) as card) ->
+      case enlist(run, build) {
+        Error(Nil) -> run
+        Ok(run) ->
+          Run(
+            ..run,
+            divinity: run.divinity - price(card),
+            hand: without(run.hand, card),
+          )
+      }
+    True, Ok(card) -> Run(..run, stage: Applying(card))
+    _, _ -> run
+  }
+}
+
+/// Use the card you're buying on one of your units. This is when you pay.
 pub fn apply(run: Run, id: Int) -> Run {
   case run.stage {
     Applying(card) ->
       case list.find(run.army, fn(s) { s.id == id && can_take(s, card) }) {
         Error(Nil) -> run
         Ok(_) ->
-          after_pick(
-            Run(
-              ..run,
-              army: list.map(run.army, fn(s) {
-                case s.id == id, card {
-                  True, Chisel(role) -> Soldier(..s, role: role)
-                  True, LevelUp -> Soldier(..s, level: s.level + 1)
-                  _, _ -> s
-                }
-              }),
-            ),
+          Run(
+            ..run,
+            stage: Ready,
+            divinity: run.divinity - price(card),
+            hand: without(run.hand, card),
+            army: list.map(run.army, fn(s) {
+              case s.id == id, card {
+                True, Chisel(role) -> Soldier(..s, role: role)
+                True, LevelUp -> Soldier(..s, level: s.level + 1)
+                _, _ -> s
+              }
+            }),
           )
       }
     _ -> run
   }
 }
 
-/// Changed your mind: put the card back and choose again.
+/// Changed your mind: the card goes back on the shelf, unpaid for.
 pub fn put_back(run: Run) -> Run {
   case run.stage {
-    Applying(_) -> Run(..run, stage: Choosing)
+    Applying(_) -> Run(..run, stage: Ready)
     _ -> run
   }
 }
 
-pub fn can_buy_pick(run: Run) -> Bool {
-  run.stage == Ready && run.bought < max_bought && run.divinity >= pick_cost
-}
-
-/// Spend Divinity on one more pick this round.
-pub fn buy_pick(run: Run) -> Run {
-  case can_buy_pick(run) {
-    False -> run
-    True -> {
-      let #(hand, seed) = deal(run.seed, run.fixture, run.army == [])
-      Run(
-        ..run,
-        divinity: run.divinity - pick_cost,
-        bought: run.bought + 1,
-        picks: 1,
-        seed: seed,
-        hand: hand,
-        stage: Choosing,
-      )
-    }
+fn placing(run: Run) -> Bool {
+  case run.stage {
+    Choosing | Applying(_) | Ready -> True
+    _ -> False
   }
 }
 
@@ -307,43 +363,72 @@ pub fn buy_pick(run: Run) -> Run {
 /// there, the two swap.
 pub fn move(run: Run, id: Int, col: Int, row: Int) -> Run {
   let on_home_side = col >= 0 && col < home_cols && row >= 0 && row < fight.rows
-  let placing = case run.stage {
-    Choosing | Applying(_) | Ready -> True
-    _ -> False
-  }
   case list.find(run.army, fn(s) { s.id == id }) {
-    Ok(mover) if on_home_side && placing ->
+    Ok(mover) if on_home_side ->
+      case placing(run) {
+        False -> run
+        True ->
+          Run(
+            ..run,
+            army: list.map(run.army, fn(s) {
+              case s.id == id, s.col == col && s.row == row {
+                True, _ -> Soldier(..s, col: col, row: row)
+                False, True -> Soldier(..s, col: mover.col, row: mover.row)
+                False, False -> s
+              }
+            }),
+          )
+      }
+    _ -> run
+  }
+}
+
+/// Tell a unit to hold its ground, or to stop holding it. A unit that holds
+/// never advances. It fights whatever comes into reach, and takes a little
+/// less damage for being dug in.
+pub fn toggle_hold(run: Run, id: Int) -> Run {
+  case placing(run) {
+    False -> run
+    True ->
       Run(
         ..run,
         army: list.map(run.army, fn(s) {
-          case s.id == id, s.col == col && s.row == row {
-            True, _ -> Soldier(..s, col: col, row: row)
-            False, True -> Soldier(..s, col: mover.col, row: mover.row)
-            False, False -> s
+          case s.id == id {
+            True -> Soldier(..s, hold: !s.hold)
+            False -> s
           }
         }),
       )
-    _ -> run
   }
 }
 
 // ------------------------------------------------------------ Resurrection
 
-/// What it costs to bring this unit back: more if it has been carved, and
-/// more for each level.
-pub fn raise_cost(s: Soldier) -> Int {
+/// What this unit costs to bring back before any are raised: more if it has
+/// been carved, and more for each level.
+pub fn base_raise_cost(s: Soldier) -> Int {
   let carved = case s.role {
     Plain -> 0
-    _ -> 4
+    _ -> 2
   }
-  10 + carved + 4 * { s.level - 1 }
+  4 + carved + 2 * { s.level - 1 }
+}
+
+/// What it costs to bring this unit back right now. The first one this round
+/// is at the base price, the second at one and a half times, the third at
+/// double, and so on. Halves round up.
+pub fn raise_cost(run: Run, s: Soldier) -> Int {
+  { base_raise_cost(s) * { 2 + run.raised } + 1 } / 2
 }
 
 /// Bring back one of the units who died in the fight just finished.
 pub fn raise(run: Run, id: Int) -> Run {
   case run.stage, list.find(run.fallen, fn(s) { s.id == id }) {
     Raising, Ok(s) ->
-      case run.divinity >= raise_cost(s), occupied(run.army, s.col, s.row) {
+      case
+        run.divinity >= raise_cost(run, s),
+        occupied(run.army, s.col, s.row)
+      {
         False, _ -> run
         True, False -> raised(run, s, s)
         True, True ->
@@ -359,79 +444,139 @@ pub fn raise(run: Run, id: Int) -> Run {
 fn raised(run: Run, was: Soldier, now: Soldier) -> Run {
   Run(
     ..run,
-    divinity: run.divinity - raise_cost(was),
+    divinity: run.divinity - raise_cost(run, was),
+    raised: run.raised + 1,
     army: list.append(run.army, [now]),
     fallen: list.filter(run.fallen, fn(f) { f.id != was.id }),
   )
 }
 
 /// Done with the dead. Anyone not brought back is gone for good, and the
-/// round's free pick is dealt.
+/// market opens.
 pub fn done_raising(run: Run) -> Run {
   case run.stage {
-    Raising -> to_choosing(Run(..run, fallen: []))
+    Raising -> open_market(Run(..run, fallen: []))
     _ -> run
   }
 }
 
-fn to_choosing(run: Run) -> Run {
-  let #(hand, seed) = deal(run.seed, run.fixture, run.army == [])
-  Run(..run, picks: 1, bought: 0, seed: seed, hand: hand, stage: Choosing)
-}
-
 // ------------------------------------------------------------------ Ground
 
+const first_gap = 3
+
+const last_gap = 10
+
+/// One path from left to right, kept inside its own band of rows. `bendy`
+/// out of 10 is how likely it is to step up or down at each column.
 fn lane(
   seed: Int,
   low: Int,
   high: Int,
+  bendy: Int,
   col: Int,
   row: Int,
   open: List(Int),
 ) -> #(List(Int), Int) {
   let open = [fight.cell(col, row), ..open]
-  case col >= home_cols + gap_cols - 1 {
+  case col >= last_gap {
     True -> #(open, seed)
     False -> {
       let seed = rng.next(seed)
-      case rng.below(seed, 5) < 2 {
-        False -> lane(seed, low, high, col + 1, row, open)
+      case rng.below(seed, 10) < bendy && high > low {
+        False -> lane(seed, low, high, bendy, col + 1, row, open)
         True -> {
-          // A bend: step up or down inside the lane's own band of rows,
-          // opening the corner square so the path stays joined up.
+          // A bend: open the square above or below as well, so the path
+          // stays joined up, and carry on from there.
           let to = case row >= high, row <= low {
             True, _ -> row - 1
             False, True -> row + 1
             False, False ->
-              case rng.below(seed / 5, 2) {
+              case rng.below(seed / 10, 2) {
                 0 -> row - 1
                 _ -> row + 1
               }
           }
-          lane(seed, low, high, col + 1, to, [fight.cell(col, to), ..open])
+          lane(seed, low, high, bendy, col + 1, to, [
+            fight.cell(col, to),
+            ..open
+          ])
         }
       }
     }
   }
 }
 
-/// The squares of no man's land nobody can stand on. Two paths are cut
-/// through it, or now and then three. Each path keeps to its own band of rows, so no two paths
-/// ever share a square, and each runs unbroken from one side to the other.
-pub fn rough(ground: Int) -> List(Int) {
-  let seed = rng.next(ground)
-  let bands = case rng.below(seed, 4) {
-    0 -> [#(0, 1), #(2, 3), #(4, 5)]
-    _ -> [#(0, 2), #(3, 5)]
-  }
-  let #(open, _) =
-    list.fold(bands, #([], seed), fn(acc, band) {
-      let seed = rng.next(acc.1)
-      let start = band.0 + rng.below(seed, band.1 - band.0 + 1)
-      lane(seed, band.0, band.1, home_cols, start, acc.0)
+fn lanes(seed: Int, bands: List(#(Int, Int, Int))) -> #(List(Int), Int) {
+  list.fold(bands, #([], seed), fn(acc, band) {
+    let seed = rng.next(acc.1)
+    let start = band.0 + rng.below(seed, band.1 - band.0 + 1)
+    lane(seed, band.0, band.1, band.2, first_gap, start, acc.0)
+  })
+}
+
+/// A way between the paths: one column opened from the topmost path to the
+/// bottommost, so a unit can change its mind halfway across.
+fn crossing(open: List(Int), col: Int) -> List(Int) {
+  let rows =
+    list.filter([0, 1, 2, 3, 4, 5, 6], fn(row) {
+      list.contains(open, fight.cell(col, row))
     })
-  list.flat_map([4, 5, 6, 7], fn(col) {
-    list.filter_map([0, 1, 2, 3, 4, 5], fn(row) {
+  case rows, list.last(rows) {
+    [top, ..], Ok(bottom) ->
+      list.filter([0, 1, 2, 3, 4, 5, 6], fn(row) { row > top && row < bottom })
+      |> list.map(fn(row) { fight.cell(col, row) })
+    _, _ -> []
+  }
+}
+
+/// The open squares of no man's land this round. There are six shapes:
+///
+/// 0. Two straight paths, along the top and bottom edges. A long way round.
+/// 1. The two edge paths and a winding one through the middle.
+/// 2. Two winding paths, one in each half.
+/// 3. Two winding paths with a crossing between them.
+/// 4. A two-square-wide road through the middle and one edge path.
+/// 5. Three paths, with a crossing joining all three.
+///
+/// Every path keeps to its own band of rows, so no two share a square, and
+/// each runs unbroken from one side to the other.
+fn open_ground(ground: Int) -> List(Int) {
+  let seed = rng.next(ground)
+  let shape = rng.below(seed, 6)
+  let seed = rng.next(seed)
+  let edges = [#(0, 0, 0), #(6, 6, 0)]
+  case shape {
+    0 -> lanes(seed, edges).0
+    1 -> lanes(seed, [#(2, 4, 4), ..edges]).0
+    2 -> lanes(seed, [#(0, 2, 4), #(4, 6, 4)]).0
+    3 -> {
+      let #(open, seed) = lanes(seed, [#(0, 2, 4), #(4, 6, 4)])
+      list.append(crossing(open, 4 + rng.below(seed, 6)), open)
+    }
+    4 -> {
+      let edge = case rng.below(seed, 2) {
+        0 -> #(0, 0, 0)
+        _ -> #(6, 6, 0)
+      }
+      let road = case edge.0 {
+        0 -> [#(3, 3, 0), #(4, 4, 0)]
+        _ -> [#(2, 2, 0), #(3, 3, 0)]
+      }
+      lanes(seed, [edge, ..road]).0
+    }
+    _ -> {
+      let #(open, seed) = lanes(seed, [#(0, 1, 3), #(3, 3, 0), #(5, 6, 3)])
+      list.append(crossing(open, 4 + rng.below(seed, 6)), open)
+    }
+  }
+}
+
+/// The squares of no man's land nobody can stand on: everything in it that
+/// isn't a path.
+pub fn rough(ground: Int) -> List(Int) {
+  let open = open_ground(ground)
+  list.flat_map([3, 4, 5, 6, 7, 8, 9, 10], fn(col) {
+    list.filter_map([0, 1, 2, 3, 4, 5, 6], fn(row) {
       let sq = fight.cell(col, row)
       case list.contains(open, sq) {
         True -> Error(Nil)
@@ -476,6 +621,7 @@ pub fn soldier_unit(s: Soldier) -> Unit {
     range: range,
     wait: 0.4,
     step: 0.0,
+    hold: s.hold,
     value: 0,
     toll: 0,
   )
@@ -523,6 +669,7 @@ fn away_unit(id: Int, role: Role, level: Int, col: Int, row: Int) -> Unit {
     range: fight.melee,
     wait: 0.4,
     step: 0.0,
+    hold: False,
     value: value,
     toll: toll,
   )
@@ -536,8 +683,8 @@ pub fn away_units(fixture: Int) -> List(Unit) {
       list.repeat(#(entry.0, entry.1), entry.2)
     })
   let squares =
-    list.flat_map([8, 9, 10, 11], fn(col) {
-      list.map([2, 3, 1, 4, 0, 5], fn(row) { #(col, row) })
+    list.flat_map([11, 12, 13], fn(col) {
+      list.map([3, 2, 4, 1, 5, 0, 6], fn(row) { #(col, row) })
     })
   list.zip(members, squares)
   |> list.index_map(fn(pair, i) {
@@ -553,7 +700,7 @@ pub fn fight_units(run: Run) -> List(Unit) {
 // ------------------------------------------------------------------ Fights
 
 /// Start the fight. From here the round can only go forwards: no more
-/// placing, no more picks.
+/// placing, no more buying.
 pub fn begin(run: Run) -> Run {
   case run.stage, run.army {
     Ready, [_, ..] -> Run(..run, stage: Fighting)
@@ -591,6 +738,8 @@ pub fn finish(run: Run, f: Fight) -> Run {
           divinity: f.divinity,
           army: army,
           fallen: fallen,
+          hand: [],
+          raised: 0,
         )
       case dominance <= 0, run.fixture >= fixtures {
         True, _ -> Run(..run, stage: Lost)
@@ -604,12 +753,9 @@ pub fn finish(run: Run, f: Fight) -> Run {
               divinity: run.divinity + round_bonus,
               seed: seed,
               ground: rng.next(seed + 77),
-              hand: [],
-              picks: 0,
-              bought: 0,
             )
           case fallen {
-            [] -> to_choosing(run)
+            [] -> open_market(run)
             _ -> Run(..run, stage: Raising)
           }
         }
@@ -709,6 +855,10 @@ fn soldier_code(s: Soldier) -> String {
       build_code(s.build),
       role_code(s.role),
       int.to_string(s.level),
+      case s.hold {
+        True -> "1"
+        False -> "0"
+      },
       int.to_string(s.col),
       int.to_string(s.row),
     ],
@@ -718,7 +868,7 @@ fn soldier_code(s: Soldier) -> String {
 
 fn soldier_from(code: String) -> Result(Soldier, Nil) {
   case string.split(code, ".") {
-    [id, build, role, level, col, row] -> {
+    [id, build, role, level, hold, col, row] -> {
       use id <- result.try(int.parse(id))
       use build <- result.try(build_from(build))
       use role <- result.try(role_from(role))
@@ -733,7 +883,7 @@ fn soldier_from(code: String) -> Result(Soldier, Nil) {
         && level >= 1
         && level <= max_level
       case fits {
-        True -> Ok(Soldier(id, build, role, level, col, row))
+        True -> Ok(Soldier(id, build, role, level, hold == "1", col, row))
         False -> Error(Nil)
       }
     }
@@ -756,7 +906,7 @@ fn many(
 pub fn encode(run: Run) -> String {
   string.join(
     [
-      "2",
+      "3",
       int.to_string(run.fixture),
       int.to_string(run.dominance),
       int.to_string(run.divinity),
@@ -765,7 +915,7 @@ pub fn encode(run: Run) -> String {
       int.to_string(run.next_id),
       int.to_string(run.beaten),
       int.to_string(run.picks),
-      int.to_string(run.bought),
+      int.to_string(run.raised),
       stage_code(run.stage),
       string.join(list.map(run.hand, card_code), ","),
       string.join(list.map(run.army, soldier_code), ","),
@@ -780,7 +930,7 @@ pub fn encode(run: Run) -> String {
 pub fn decode(text: String) -> Result(Run, Nil) {
   case string.split(text, ";") {
     [
-      "2",
+      "3",
       fixture,
       dominance,
       divinity,
@@ -789,7 +939,7 @@ pub fn decode(text: String) -> Result(Run, Nil) {
       next_id,
       beaten,
       picks,
-      bought,
+      raised,
       stage,
       hand,
       army,
@@ -803,13 +953,13 @@ pub fn decode(text: String) -> Result(Run, Nil) {
       use next_id <- result.try(int.parse(next_id))
       use beaten <- result.try(int.parse(beaten))
       use picks <- result.try(int.parse(picks))
-      use bought <- result.try(int.parse(bought))
+      use raised <- result.try(int.parse(raised))
       use stage <- result.try(stage_from(stage))
       use hand <- result.try(many(hand, card_from))
       use army <- result.try(many(army, soldier_from))
       use fallen <- result.try(many(fallen, soldier_from))
       let hand_fits = case stage {
-        Choosing | Applying(_) -> list.length(hand) == 3
+        Choosing -> list.length(hand) == 3 && picks >= 1
         _ -> True
       }
       let sane =
@@ -818,6 +968,7 @@ pub fn decode(text: String) -> Result(Run, Nil) {
         && dominance >= 0
         && dominance <= starting_dominance
         && divinity >= 0
+        && raised >= 0
         && hand_fits
       case sane {
         True ->
@@ -830,7 +981,7 @@ pub fn decode(text: String) -> Result(Run, Nil) {
             next_id: next_id,
             beaten: beaten,
             picks: picks,
-            bought: bought,
+            raised: raised,
             stage: stage,
             hand: hand,
             army: army,
@@ -875,7 +1026,7 @@ pub fn card_words(c: Card) -> #(String, String) {
   }
 }
 
-/// Can this unit take the card you're holding?
+/// Can this unit take the card you're buying?
 pub fn fits(run: Run, id: Int) -> Bool {
   case run.stage {
     Applying(card) ->

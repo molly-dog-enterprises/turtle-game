@@ -10,6 +10,7 @@ import * as T from './theme.js';
 const RUN_KEY = 'league-of-chickens.run';
 const STATS_KEY = 'league-of-chickens.stats';
 const SOUND_KEY = 'league-of-chickens.sound';
+const SPEED_KEY = 'league-of-chickens.fast';
 
 const COLS = F.cols;
 const ROWS = F.rows;
@@ -34,7 +35,8 @@ let shots = []; // stones in the air
 let floaters = []; // "+2" and friends, drifting up the board
 let selected = null; // soldier id picked up in Prepare
 let drag = null; // { id, x, y } while a soldier is being dragged
-let fast = false;
+let fast = store.get(SPEED_KEY, false) === true; // remembered between rounds and visits
+let lastTap = { id: null, at: 0 }; // for spotting a double tap
 let tickerLine = '';
 let tickerAt = 0;
 let lastFallen = []; // names of the stone men lost in the fight just finished
@@ -258,27 +260,31 @@ function cardParts(card) {
   return { kind: 'Chisel', face: c.badge, name: c.name, blurb: c.blurb };
 }
 
-function cardHtml(card, index, freshWords) {
+function cardHtml(card, index, action, freshWords, able) {
   const c = cardParts(card);
   const fresh = freshWords && S.card_words(card).join() === freshWords;
-  return `<button class="card ${fresh ? 'fresh' : ''}" data-do="pick" data-index="${index}">
+  const cost = action === 'buy' ? `<span class="card-price">${S.price(card)} ✨</span>` : '';
+  return `<button class="card ${fresh ? 'fresh' : ''}" data-do="${action}" data-index="${index}" ${able ? '' : 'disabled'}>
     <span class="card-kind">${escape(c.kind)}${fresh ? ' · new' : ''}</span>
     <span class="card-face">${c.face}</span>
     <span class="card-name" ${c.colour ? `style="color:${c.colour}"` : ''}>${escape(c.name)}</span>
     <span class="card-blurb">${escape(c.blurb)}</span>
+    ${cost}
   </button>`;
 }
 
 function renderPanel() {
   if (mode === 'prepare') {
     const name = stage();
+    const fresh = S.new_card(run.fixture);
+    const freshWords = fresh.isOk() ? S.card_words(fresh[0]).join() : null;
     if (name === 'raising') {
       const dead = run.fallen.toArray();
       panel.innerHTML = `
-        <p><strong>${escape(T.copy.raising)}</strong></p>
+        <p><strong>${escape(T.copy.raising)}</strong> ${escape(T.copy.raisingPrice)}</p>
         <div class="dead">${dead
           .map((s) => {
-            const cost = S.raise_cost(s);
+            const cost = S.raise_cost(run, s);
             return `<button class="card" data-do="raise" data-id="${s.id}" ${run.divinity < cost ? 'disabled' : ''}>
               <span>${escape(describe(s))}</span><b>${cost} ✨</b>
             </button>`;
@@ -286,30 +292,26 @@ function renderPanel() {
           .join('')}</div>
         <div class="row"><button class="btn quiet" data-do="buried">${escape(dead.length ? T.copy.leaveThem : T.copy.seeCards)}</button></div>`;
     } else if (name === 'choosing') {
-      const drafting = run.fixture === 1 && run.bought === 0;
-      const fresh = S.new_card(run.fixture);
-      const freshWords = fresh.isOk() && run.bought === 0 ? S.card_words(fresh[0]).join() : null;
-      const note = freshWords
-        ? `<p class="note"><strong>${escape(cardParts(fresh[0]).name)}.</strong> ${escape(T.copy.newInDeck)}</p>`
-        : '';
       panel.innerHTML = `
-        ${note}
-        <p><strong>${escape(drafting ? T.copy.draft(run.picks) : T.copy.pickOne)}</strong></p>
-        <div class="hand">${run.hand.toArray().map((c, i) => cardHtml(c, i, freshWords)).join('')}</div>`;
+        <p><strong>${escape(T.copy.draft(run.picks))}</strong></p>
+        <div class="hand">${run.hand.toArray().map((c, i) => cardHtml(c, i, 'pick', null, true)).join('')}</div>`;
     } else if (name === 'applying') {
       const c = cardParts(run.stage.card);
       panel.innerHTML = `
         <p><strong>Tap a ${escape(T.words.unit)} to give the ${escape(c.name)} ${c.face} to.</strong> ${escape(c.blurb)}</p>
         <div class="row"><button class="btn quiet" data-do="putback">Put the card back</button></div>`;
     } else {
-      const canBuy = S.can_buy_pick(run);
-      const left = S.max_bought - run.bought;
+      const hand = run.hand.toArray();
+      const note =
+        freshWords && hand.some((c) => S.card_words(c).join() === freshWords)
+          ? `<p class="note"><strong>${escape(cardParts(fresh[0]).name)}.</strong> ${escape(T.copy.newInDeck)}</p>`
+          : '';
       panel.innerHTML = `
-        <p><strong>${escape(T.copy.place)}</strong></p>
-        <div class="row">
-          <button class="btn" data-do="fight">Fight</button>
-          ${left > 0 ? `<button class="btn quiet small" data-do="buy" ${canBuy ? '' : 'disabled'}>Another card · ${S.pick_cost} ✨</button>` : ''}
-        </div>`;
+        ${note}
+        <p><strong>${escape(T.copy.place)}</strong> ${escape(T.copy.hold)}</p>
+        <div class="row"><button class="btn" data-do="fight">Fight</button></div>
+        <p>${escape(hand.length ? T.copy.market : T.copy.marketEmpty)}</p>
+        <div class="hand">${hand.map((c, i) => cardHtml(c, i, 'buy', freshWords, S.can_buy(run, i))).join('')}</div>`;
     }
   } else if (mode === 'fight') {
     panel.innerHTML = `
@@ -333,7 +335,7 @@ function renderPanel() {
     panel.innerHTML = `
       <p class="result">${line}</p>
       <p>${lost} You earned ${fight.earned} ${T.words.currency} from the fight.${bonus}</p>
-      <div class="row"><button class="btn" data-do="next">${over ? 'Final whistle' : lastFallen.length ? 'See to the dead' : 'On to the cards'}</button></div>`;
+      <div class="row"><button class="btn" data-do="next">${over ? 'Final whistle' : lastFallen.length ? 'See to the dead' : 'On to the market'}</button></div>`;
   } else {
     panel.innerHTML = '';
   }
@@ -411,7 +413,16 @@ board.addEventListener('pointerup', (event) => {
     act(S.move(run, selected, from.col, from.row));
     selected = null;
   } else {
-    selected = selected === id ? null : id;
+    const now = performance.now();
+    if (lastTap.id === id && now - lastTap.at < 380) {
+      // Double tap: hold your ground, or stop holding it.
+      act(S.toggle_hold(run, id));
+      selected = null;
+      lastTap = { id: null, at: 0 };
+    } else {
+      selected = selected === id ? null : id;
+      lastTap = { id, at: now };
+    }
   }
 });
 
@@ -470,7 +481,7 @@ document.addEventListener('click', (event) => {
       act(S.done_raising(run));
       break;
     case 'buy':
-      act(S.buy_pick(run));
+      act(S.buy(run, Number(button.dataset.index)));
       break;
     case 'fight':
       if (stage() !== 'ready') break;
@@ -481,6 +492,7 @@ document.addEventListener('click', (event) => {
       break;
     case 'speed':
       fast = !fast;
+      store.set(SPEED_KEY, fast);
       renderPanel();
       break;
     case 'next':
@@ -666,6 +678,22 @@ function drawHealth(x, y, width, share, colour) {
   ctx.fillRect(x - width / 2, y, width * Math.max(0, Math.min(1, share)), 4);
 }
 
+/// The small shield worn by a unit told to hold its ground.
+function drawShield(x, y) {
+  ctx.beginPath();
+  ctx.moveTo(x - 6, y - 6);
+  ctx.lineTo(x + 6, y - 6);
+  ctx.lineTo(x + 6, y + 1);
+  ctx.quadraticCurveTo(x + 5, y + 7, x, y + 9);
+  ctx.quadraticCurveTo(x - 5, y + 7, x - 6, y + 1);
+  ctx.closePath();
+  ctx.fillStyle = '#4c9be8';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.strokeStyle = '#eaf4ff';
+  ctx.stroke();
+}
+
 function drawPips(x, y, level) {
   ctx.fillStyle = '#ffd166';
   for (let i = 0; i < level - 1; i++) {
@@ -697,6 +725,7 @@ function drawHome(x, y, build, role, level, share, o = {}) {
   ctx.shadowBlur = 0;
   const badge = T.carvings[role]?.badge;
   if (badge) drawFace(badge, px + CELL * 0.3, py - CELL * 0.26, CELL * 0.32);
+  if (o.hold) drawShield(px - CELL * 0.3, py + CELL * 0.18);
   drawPips(px, py - CELL * 0.42, level);
   if (share !== null) drawHealth(px, py + CELL * 0.4, CELL * 0.7, share, '#6fe3a5');
 }
@@ -731,7 +760,7 @@ function draw() {
       const share = u.hp / u.max_hp;
       const role = F.role_name(u.role);
       if (F.is_home(u)) {
-        drawHome(at.x, at.y, builds.get(u.id), role, u.level, share, { glow: F.blessed(fight, u.col, u.row), flash: at.flash });
+        drawHome(at.x, at.y, builds.get(u.id), role, u.level, share, { glow: F.blessed(fight, u.col, u.row), flash: at.flash, hold: u.hold });
       } else {
         drawAway(at.x, at.y, role, u.level, share, at.flash);
       }
@@ -760,11 +789,12 @@ function draw() {
       drawHome(s.col, s.row, S.build_name(s.build), F.role_name(s.role), s.level, null, {
         glow: applying && blink && S.fits(run, s.id),
         lifted: selected === s.id,
+        hold: s.hold,
       });
     }
     if (drag && drag.moved) {
       const s = drag.from;
-      drawHome(drag.x - 0.5, drag.y - 0.5, S.build_name(s.build), F.role_name(s.role), s.level, null, { lifted: true });
+      drawHome(drag.x - 0.5, drag.y - 0.5, S.build_name(s.build), F.role_name(s.role), s.level, null, { lifted: true, hold: s.hold });
     }
     const named = selected !== null ? army.find((s) => s.id === selected) : null;
     if (named) {

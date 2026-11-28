@@ -2,13 +2,12 @@
 //
 //   gleam build && node sim.mjs [seasons] [players, e.g. hoarder,spender]
 //
-// Four players are compared. All pick cards at random and leave their units
-// where the game puts them.
-//   idle      never blesses, never raises the dead, never buys a pick
-//   hoarder   never blesses; spends it all on the dead and on picks
+// Three players are compared. All draft and buy at random and leave their
+// units where the game puts them.
+//   idle      never blesses, never raises the dead, never buys a card
+//   hoarder   never blesses; spends it all on the dead and on cards
 //   spender   blesses where the fighting is, twice a fight at most; raises
-//             the dead; buys picks
-//   blesser   blesses where the fighting is; never raises, never buys
+//             the dead; buys cards but keeps 4 back for the first blessing
 
 import * as F from './build/dev/javascript/league/fight.mjs';
 import * as S from './build/dev/javascript/league/season.mjs';
@@ -40,23 +39,26 @@ function busiest(f) {
 }
 
 const players = {
-  idle: { bless: false, raise: false, buy: false },
-  hoarder: { bless: false, raise: true, buy: true },
-  spender: { bless: true, raise: true, buy: true },
-  blesser: { bless: true, raise: false, buy: false },
+  idle: { bless: false, raise: false, buy: false, keep: 0 },
+  hoarder: { bless: false, raise: true, buy: true, keep: 0 },
+  spender: { bless: true, raise: true, buy: true, keep: 4 },
 };
 
-function takePicks(run, pick) {
-  let guard = 0;
-  while (['choosing', 'applying'].includes(S.stage_name(run)) && guard++ < 50) {
-    if (S.stage_name(run) === 'choosing') {
-      run = S.pick(run, pick(3));
-    } else {
+// Buy from the market at random while there's more than `keep` left over.
+function shop(run, pick, keep) {
+  let bought = 0;
+  for (let guard = 0; guard < 30; guard++) {
+    const hand = run.hand.toArray();
+    const can = hand.map((c, i) => i).filter((i) => S.can_buy(run, i) && run.divinity - S.price(hand[i]) >= keep);
+    if (!can.length) break;
+    run = S.buy(run, can[pick(can.length)]);
+    if (S.stage_name(run) === 'applying') {
       const able = run.army.toArray().filter((s) => S.fits(run, s.id));
       run = able.length ? S.apply(run, able[pick(able.length)].id) : S.put_back(run);
     }
+    bought++;
   }
-  return run;
+  return [run, bought];
 }
 
 function playSeason(seed, player) {
@@ -69,7 +71,7 @@ function playSeason(seed, player) {
     if (stage === 'raising') {
       let raisedNow = 0;
       if (player.raise) {
-        const dead = run.fallen.toArray().sort((a, b) => S.raise_cost(a) - S.raise_cost(b));
+        const dead = run.fallen.toArray().sort((a, b) => S.base_raise_cost(a) - S.base_raise_cost(b));
         for (const s of dead) {
           const before = run.divinity;
           run = S.raise(run, s.id);
@@ -80,15 +82,22 @@ function playSeason(seed, player) {
       run = S.done_raising(run);
       continue;
     }
-    if (stage === 'choosing' || stage === 'applying') {
-      run = takePicks(run, pick);
+    if (stage === 'choosing') {
+      run = S.pick(run, pick(3));
       continue;
     }
-    // Ready.
+    // Ready: the market is open.
     let boughtNow = 0;
-    while (player.buy && S.can_buy_pick(run)) {
-      run = takePicks(S.buy_pick(run), pick);
-      boughtNow++;
+    if (player.buy) [run, boughtNow] = shop(run, pick, player.keep);
+    if (run.army.toArray().length === 0) {
+      // Nobody to field. Hire the first unit on offer if it can be afforded.
+      const before = run.divinity;
+      run = S.buy(run, 0);
+      if (run.divinity === before) run = S.buy(run, 1);
+      if (run.army.toArray().length === 0) {
+        log.stranded = true;
+        break;
+      }
     }
     log.bought.push(boughtNow);
     log.purse.push(run.divinity);
@@ -134,6 +143,6 @@ for (const [name, player] of Object.entries(players)) {
   console.log(`  toll              ${per('tolls')}`);
   console.log(`  seconds           ${per('lengths')}`);
   console.log(`  Divinity at start ${per('purse')}`);
-  console.log(`  picks bought      ${per('bought')}`);
+  console.log(`  cards bought      ${per('bought')}`);
   console.log(`  raised (after)    ${per('raised')}`);
 }

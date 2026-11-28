@@ -80,7 +80,7 @@ export const Role$Boss = () => Role$Boss$const;
 export const Role$isBoss = (value) => value instanceof Boss;
 
 export class Unit extends $CustomType {
-  constructor(id, side, role, level, col, row, hp, max_hp, attack, cooldown, stride, range, wait, step, value, toll) {
+  constructor(id, side, role, level, col, row, hp, max_hp, attack, cooldown, stride, range, wait, step, hold, value, toll) {
     super();
     this.id = id;
     this.side = side;
@@ -96,11 +96,12 @@ export class Unit extends $CustomType {
     this.range = range;
     this.wait = wait;
     this.step = step;
+    this.hold = hold;
     this.value = value;
     this.toll = toll;
   }
 }
-export const Unit$Unit = (id, side, role, level, col, row, hp, max_hp, attack, cooldown, stride, range, wait, step, value, toll) =>
+export const Unit$Unit = (id, side, role, level, col, row, hp, max_hp, attack, cooldown, stride, range, wait, step, hold, value, toll) =>
   new Unit(id,
   side,
   role,
@@ -115,6 +116,7 @@ export const Unit$Unit = (id, side, role, level, col, row, hp, max_hp, attack, c
   range,
   wait,
   step,
+  hold,
   value,
   toll);
 export const Unit$isUnit = (value) => value instanceof Unit;
@@ -146,10 +148,12 @@ export const Unit$Unit$wait = (value) => value.wait;
 export const Unit$Unit$12 = (value) => value.wait;
 export const Unit$Unit$step = (value) => value.step;
 export const Unit$Unit$13 = (value) => value.step;
+export const Unit$Unit$hold = (value) => value.hold;
+export const Unit$Unit$14 = (value) => value.hold;
 export const Unit$Unit$value = (value) => value.value;
-export const Unit$Unit$14 = (value) => value.value;
+export const Unit$Unit$15 = (value) => value.value;
 export const Unit$Unit$toll = (value) => value.toll;
-export const Unit$Unit$15 = (value) => value.toll;
+export const Unit$Unit$16 = (value) => value.toll;
 
 export class Patch extends $CustomType {
   constructor(col, row, until) {
@@ -319,13 +323,13 @@ class Hit extends $CustomType {
   }
 }
 
-export const cols = 12;
+export const cols = 14;
 
 export const cost_step = 2;
 
 export const first_cost = 4;
 
-export const rows = 6;
+export const rows = 7;
 
 /**
  * How long a blessed patch lasts: 6 seconds.
@@ -333,14 +337,21 @@ export const rows = 6;
 export const patch_ticks = 60;
 
 /**
- * The hard limit: 45 seconds.
+ * The hard limit: 60 seconds.
  */
-export const max_ticks = 450;
+export const max_ticks = 600;
 
 /**
  * Reach of a unit that fights hand to hand: the eight squares around it.
  */
 export const melee = 1.5;
+
+/**
+ * The small shield a unit gets for holding its ground.
+ * 
+ * @ignore
+ */
+const held_defence = 0.85;
 
 const blessed_defence = 0.5;
 
@@ -646,12 +657,23 @@ function on_blessed_ground(f, u) {
 }
 
 function defence_bonus(f, t) {
+  let _block;
   let $ = on_blessed_ground(f, t);
   if ($) {
-    return blessed_defence;
+    _block = blessed_defence;
   } else {
-    return 1.0;
+    _block = 1.0;
   }
+  let ground = _block;
+  let _block$1;
+  let $1 = t.hold;
+  if ($1) {
+    _block$1 = held_defence;
+  } else {
+    _block$1 = 1.0;
+  }
+  let dug_in = _block$1;
+  return ground * dug_in;
 }
 
 function attack_bonus(f, u) {
@@ -775,12 +797,13 @@ function advance(f) {
         u.range,
         $float.max(0.0, u.wait - (dt * pace)),
         $float.max(0.0, u.step - (dt * pace)),
+        u.hold,
         u.value,
         u.toll,
       );
       let $2 = in_reach(u$1, f$1.units);
       let $3 = u$1.wait <= 0.0;
-      let $4 = u$1.step <= 0.0;
+      let $4 = (u$1.step <= 0.0) && !u$1.hold;
       if ($2 instanceof Ok) {
         if ($3) {
           let t = $2[0];
@@ -805,6 +828,7 @@ function advance(f) {
             u$1.range,
             u$1.cooldown,
             u$1.step,
+            u$1.hold,
             u$1.value,
             u$1.toll,
           );
@@ -841,6 +865,7 @@ function advance(f) {
             u$1.range,
             u$1.wait,
             u$1.stride,
+            u$1.hold,
             u$1.value,
             u$1.toll,
           );
@@ -911,6 +936,7 @@ function advance(f) {
         u.range,
         u.wait,
         u.step,
+        u.hold,
         u.value,
         u.toll,
       );

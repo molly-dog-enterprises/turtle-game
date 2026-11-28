@@ -20,14 +20,14 @@ import gleam/result
 import gleam/set.{type Set}
 import rng
 
-pub const cols = 12
+pub const cols = 14
 
-pub const rows = 6
+pub const rows = 7
 
 pub const ticks_per_second = 10
 
-/// The hard limit: 45 seconds.
-pub const max_ticks = 450
+/// The hard limit: 60 seconds.
+pub const max_ticks = 600
 
 const dt = 0.1
 
@@ -41,6 +41,9 @@ pub const cost_step = 2
 const blessed_attack = 2.0
 
 const blessed_defence = 0.5
+
+/// The small shield a unit gets for holding its ground.
+const held_defence = 0.85
 
 /// How much faster the Away side moves and attacks while a Herald lives.
 const herald_pace = 1.3
@@ -89,6 +92,8 @@ pub type Unit {
     wait: Float,
     /// Seconds until the next step.
     step: Float,
+    /// Standing its ground: never steps, and takes a little less damage.
+    hold: Bool,
     /// Divinity paid to the Home god when this unit dies, before level.
     value: Int,
     /// World Dominance this unit takes if it survives the fight.
@@ -243,7 +248,7 @@ fn advance(f: Fight) -> Fight {
           wait: float.max(0.0, u.wait -. dt *. pace),
           step: float.max(0.0, u.step -. dt *. pace),
         )
-      case in_reach(u, f.units), u.wait <=. 0.0, u.step <=. 0.0 {
+      case in_reach(u, f.units), u.wait <=. 0.0, u.step <=. 0.0 && !u.hold {
         Ok(t), True, _ -> {
           let seed = rng.next(seed)
           let roll = 0.85 +. 0.3 *. rng.unit(seed)
@@ -343,10 +348,15 @@ fn attack_bonus(f: Fight, u: Unit) -> Float {
 }
 
 fn defence_bonus(f: Fight, t: Unit) -> Float {
-  case on_blessed_ground(f, t) {
+  let ground = case on_blessed_ground(f, t) {
     True -> blessed_defence
     False -> 1.0
   }
+  let dug_in = case t.hold {
+    True -> held_defence
+    False -> 1.0
+  }
+  ground *. dug_in
 }
 
 fn gap(col: Int, row: Int, t: Unit) -> Float {

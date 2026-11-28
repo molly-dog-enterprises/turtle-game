@@ -40,7 +40,7 @@ button:disabled {
   flex-direction: column;
   gap: 8px;
   width: 100%;
-  max-width: 720px;
+  max-width: 1080px;
   min-height: 100dvh;
   margin: 0 auto;
   padding: 10px 10px calc(12px + env(safe-area-inset-bottom));
@@ -152,7 +152,9 @@ button:disabled {
 
 .board-wrap {
   position: relative;
-  width: 100%;
+  align-self: center;
+  /* As wide as it can be while leaving room for the market underneath. */
+  width: min(100%, max(320px, calc((100dvh - 400px) * 2)));
   aspect-ratio: 2 / 1;
 }
 
@@ -237,7 +239,7 @@ button:disabled {
 
 .hand {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
   gap: 8px;
 }
 
@@ -284,6 +286,13 @@ button:disabled {
 .card-blurb {
   font-size: 0.72rem;
   color: var(--dim);
+}
+
+.card-price {
+  margin-top: 4px;
+  font-weight: 800;
+  font-size: 0.9rem;
+  color: var(--gold);
 }
 
 .dead {
@@ -517,5 +526,10 @@ button:disabled {
 
   .card-blurb {
     flex-basis: 100%;
+  }
+
+  .card-price {
+    margin: 0 0 0 auto;
+    order: -1;
   }
 }

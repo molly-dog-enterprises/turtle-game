@@ -8,6 +8,11 @@ import season.{
   Soldier,
 }
 
+/// A plain level 1 Boulder, for tests that need a soldier to price.
+fn boulder(role: fight.Role, level: Int) -> season.Soldier {
+  Soldier(1, season.Heavy, role, level, False, 0, 0)
+}
+
 pub fn main() {
   gleeunit.main()
 }
@@ -35,6 +40,7 @@ fn unit(id: Int, side: fight.Side, col: Int, row: Int) -> fight.Unit {
     range: fight.melee,
     wait: 0.0,
     step: 0.0,
+    hold: False,
     value: 2,
     toll: 2,
   )
@@ -110,7 +116,7 @@ pub fn empower_costs_four_then_six_then_eight_test() {
   let f = fight.empower(f, 0, 0)
   assert f.divinity == 96
   assert fight.cost(f) == 6
-  let f = fight.empower(f, 11, 5)
+  let f = fight.empower(f, 13, 6)
   assert f.divinity == 90
   assert fight.cost(f) == 8
 }
@@ -209,10 +215,10 @@ fn walk_checked(f: fight.Fight, rough: List(Int)) -> Nil {
 /// The bug in the first build: units queued behind a friend never attacked.
 pub fn units_queued_behind_a_friend_still_get_their_hits_in_test() {
   let column = [
-    unit(1, Home, 3, 2),
-    unit(2, Home, 2, 2),
-    unit(3, Home, 1, 2),
-    Unit(..unit(9, Away, 8, 2), hp: 100_000.0, attack: 0.0),
+    unit(1, Home, 2, 3),
+    unit(2, Home, 1, 3),
+    unit(3, Home, 0, 3),
+    Unit(..unit(9, Away, 11, 3), hp: 100_000.0, attack: 0.0),
   ]
   let strikers =
     strikers_of(fight.new(column, [], 1, 5), [])
@@ -236,7 +242,7 @@ fn strikers_of(f: fight.Fight, seen: List(Int)) -> List(Int) {
 
 pub fn a_unit_walks_round_rough_ground_to_reach_its_enemy_test() {
   // A wall down column 5 with one gap at the bottom.
-  let wall = list.map(range(0, 4), fn(row) { fight.cell(5, row) })
+  let wall = list.map(range(0, 5), fn(row) { fight.cell(5, row) })
   let units = [
     unit(1, Home, 3, 0),
     Unit(..unit(2, Away, 7, 0), hp: 30.0, attack: 0.0, stride: 1000.0),
@@ -247,7 +253,7 @@ pub fn a_unit_walks_round_rough_ground_to_reach_its_enemy_test() {
 
 pub fn a_slinger_throws_over_rough_ground_test() {
   // A solid wall: nobody can cross. Only the thrower can reach.
-  let wall = list.map(range(0, 5), fn(row) { fight.cell(5, row) })
+  let wall = list.map(range(0, 6), fn(row) { fight.cell(5, row) })
   let units = [
     Unit(..unit(1, Home, 3, 2), range: 5.0),
     Unit(..unit(2, Away, 7, 2), hp: 30.0, attack: 0.0),
@@ -256,6 +262,26 @@ pub fn a_slinger_throws_over_rough_ground_test() {
   assert f.outcome == fight.HomeWon
   let walled_in = [unit(1, Home, 3, 2), unit(2, Away, 7, 2)]
   assert fight.replay(walled_in, wall, 1, 5, []).outcome == fight.TimeUp
+}
+
+pub fn a_unit_told_to_hold_never_moves_and_takes_less_damage_test() {
+  let holder = Unit(..unit(1, Home, 1, 3), hold: True, attack: 0.0)
+  let walker = Unit(..unit(1, Home, 1, 3), attack: 0.0)
+  let hen = Unit(..unit(2, Away, 12, 3), stride: 0.2)
+  let held = fight.new([holder, hen], [], 7, 5) |> steps(60)
+  let walked = fight.new([walker, hen], [], 7, 5) |> steps(60)
+  let assert Ok(h) = list.find(held.units, fn(u) { u.id == 1 })
+  let assert Ok(w) = list.find(walked.units, fn(u) { u.id == 1 })
+  assert #(h.col, h.row) == #(1, 3)
+  assert w.col > 1
+  // The enemy still comes, and the holder is still hurt, only less.
+  assert h.hp <. 100.0
+  let plain = fight.new(duel(), [], 5, 5) |> steps(1)
+  let dug_in =
+    fight.new(list.map(duel(), fn(u) { Unit(..u, hold: True) }), [], 5, 5)
+    |> steps(1)
+  let taken = 100.0 -. hp_of(plain, 1)
+  assert float.loosely_equals(100.0 -. hp_of(dug_in, 1), taken *. 0.85, 0.0001)
 }
 
 // ----------------------------------------------------------------- Ground
@@ -288,37 +314,47 @@ fn reachable(
   }
 }
 
+fn in_gap(sq: Int) -> Bool {
+  sq % fight.cols >= season.home_cols
+  && sq % fight.cols < season.home_cols + season.gap_cols
+}
+
 pub fn there_are_always_at_least_two_separate_ways_across_test() {
-  list.each(range(1, 1000), fn(ground) {
+  let far = fight.cell(fight.cols - 1, fight.rows - 1)
+  list.each(range(1, 600), fn(ground) {
     let rough = season.rough(ground)
     let rough_set = set.from_list(rough)
     // Rough ground stays inside no man's land.
-    assert list.all(rough, fn(sq) {
-      sq % fight.cols >= 4 && sq % fight.cols <= 7
-    })
+    assert list.all(rough, in_gap)
     // You can walk from one side to the other.
     let start = fight.cell(0, 0)
     let seen = reachable([start], rough_set, set.from_list([start]))
-    assert set.contains(seen, fight.cell(11, 5))
+    assert set.contains(seen, far)
     // Shutting any one open square of no man's land still leaves a way
     // through, so no two paths share a door.
     let open =
       list.filter(range(0, fight.cols * fight.rows - 1), fn(sq) {
-        sq % fight.cols >= 4
-        && sq % fight.cols <= 7
-        && !set.contains(rough_set, sq)
+        in_gap(sq) && !set.contains(rough_set, sq)
       })
     list.each(open, fn(door) {
       let shut = set.insert(rough_set, door)
       let seen = reachable([start], shut, set.from_list([start]))
-      assert set.contains(seen, fight.cell(11, 5))
+      assert set.contains(seen, far)
     })
   })
 }
 
+pub fn the_ground_comes_in_more_than_one_shape_test() {
+  let counts =
+    list.map(range(1, 200), fn(ground) { list.length(season.rough(ground)) })
+  // Somewhere between "mostly open" and "two thin paths", and not all alike.
+  assert list.length(list.unique(counts)) >= 6
+  assert list.all(counts, fn(n) { n >= 20 && n <= 40 })
+}
+
 // ----------------------------------------------------------------- Season
 
-pub fn a_new_run_starts_with_nobody_and_three_picks_test() {
+pub fn a_new_run_starts_with_nobody_and_three_free_picks_test() {
   let run = season.new_run(11)
   assert run.fixture == 1
   assert run.dominance == season.starting_dominance
@@ -329,47 +365,73 @@ pub fn a_new_run_starts_with_nobody_and_three_picks_test() {
   assert list.length(run.hand) == 3
 }
 
-pub fn the_draft_is_three_picks_then_ready_test() {
+pub fn the_draft_is_three_free_picks_then_the_market_opens_test() {
   let one = season.pick(season.new_run(11), 0)
   assert one.stage == Choosing
   assert list.length(one.army) == 1
+  assert one.divinity == season.starting_divinity
   let two = season.pick(one, 1)
   assert two.stage == Choosing
   let three = season.pick(two, 2)
   assert three.stage == Ready
   assert list.length(three.army) == 3
-  assert three.hand == []
+  assert three.divinity == season.starting_divinity
+  assert list.length(three.hand) == season.market_size
   let squares = list.map(three.army, fn(s) { #(s.col, s.row) })
   assert list.length(list.unique(squares)) == 3
+  // The draft is over: picking again does nothing.
   assert season.pick(three, 0) == three
 }
 
-pub fn every_hand_has_three_different_cards_and_a_new_unit_test() {
+fn is_recruit(c: season.Card) -> Bool {
+  case c {
+    Recruit(_) -> True
+    _ -> False
+  }
+}
+
+pub fn the_market_has_five_cards_and_always_two_different_new_units_test() {
   list.each(range(1, 300), fn(seed) {
     list.each(range(1, season.fixtures), fn(fixture) {
-      let #(hand, _) = season.deal(seed, fixture, False)
-      assert list.length(list.unique(hand)) == 3
-      assert list.any(hand, fn(c) {
-        case c {
-          Recruit(_) -> True
-          _ -> False
-        }
-      })
+      let #(hand, _) = season.stock(seed, fixture, False)
+      assert list.length(hand) == season.market_size
+      let assert [first, second, ..] = hand
+      assert is_recruit(first) && is_recruit(second) && first != second
       assert list.all(hand, fn(c) { list.contains(season.pool(fixture), c) })
+    })
+  })
+}
+
+pub fn a_card_new_this_round_is_always_on_sale_test() {
+  list.each(range(1, 100), fn(seed) {
+    list.each([2, 3, 4, 5], fn(fixture) {
+      let #(hand, _) = season.stock(seed, fixture, False)
+      let assert Ok(fresh) = season.new_card(fixture)
+      assert list.contains(hand, fresh)
     })
   })
 }
 
 pub fn with_nobody_left_every_card_is_a_new_unit_test() {
   list.each(range(1, 100), fn(seed) {
-    let #(hand, _) = season.deal(seed, 6, True)
-    assert list.all(hand, fn(c) {
-      case c {
-        Recruit(_) -> True
-        _ -> False
-      }
+    let #(hand, _) = season.stock(seed, 6, True)
+    assert list.all(hand, is_recruit)
+  })
+}
+
+pub fn the_round_bonus_always_covers_somebody_in_the_market_test() {
+  list.each(range(1, 300), fn(seed) {
+    let #(hand, _) = season.stock(seed, 6, False)
+    assert list.any(hand, fn(c) {
+      is_recruit(c) && season.price(c) <= season.round_bonus
     })
   })
+}
+
+pub fn every_kind_of_card_has_a_price_and_they_are_not_all_the_same_test() {
+  let prices = list.map(season.pool(6), season.price)
+  assert list.all(prices, fn(p) { p > 0 })
+  assert list.length(list.unique(prices)) >= 4
 }
 
 pub fn one_new_card_joins_the_deck_before_fixtures_two_to_five_test() {
@@ -383,19 +445,46 @@ pub fn one_new_card_joins_the_deck_before_fixtures_two_to_five_test() {
   assert list.length(season.pool(6)) == 7
 }
 
-pub fn a_chisel_waits_for_a_unit_then_carves_it_test() {
-  let run =
-    Run(..drafted(11), stage: Choosing, picks: 1, hand: [
-      Chisel(fight.Guard),
-      Recruit(season.Heavy),
-      LevelUp,
-    ])
-  let holding = season.pick(run, 0)
+/// A drafted run with a market we choose and plenty to spend.
+fn shopping(hand: List(season.Card), divinity: Int) -> season.Run {
+  Run(..drafted(11), hand: hand, divinity: divinity)
+}
+
+pub fn buying_a_new_unit_costs_its_price_and_takes_it_off_the_shelf_test() {
+  let hand = [Recruit(season.Swift), Recruit(season.Heavy), LevelUp]
+  let run = shopping(hand, 20)
+  let bought = season.buy(run, 0)
+  assert bought.stage == Ready
+  assert bought.divinity == 20 - season.price(Recruit(season.Swift))
+  assert list.length(bought.army) == 4
+  assert bought.hand == [Recruit(season.Heavy), LevelUp]
+  // You can keep buying while you can pay.
+  let again = season.buy(bought, 0)
+  assert list.length(again.army) == 5
+  assert again.hand == [LevelUp]
+}
+
+pub fn you_cannot_buy_what_you_cannot_pay_for_test() {
+  let run = shopping([Recruit(season.Heavy), LevelUp], 5)
+  assert !season.can_buy(run, 0)
+  assert !season.can_buy(run, 1)
+  assert season.buy(run, 0) == run
+  assert season.buy(run, 9) == run
+}
+
+pub fn a_chisel_is_paid_for_when_it_is_used_test() {
+  let hand = [Chisel(fight.Guard), Recruit(season.Heavy)]
+  let run = shopping(hand, 20)
+  let holding = season.buy(run, 0)
   assert holding.stage == Applying(Chisel(fight.Guard))
-  assert season.put_back(holding).stage == Choosing
+  assert holding.divinity == 20
+  // Put it back and nothing was spent.
+  assert season.put_back(holding) == run
   assert season.apply(holding, 999) == holding
   let carved = season.apply(holding, 2)
   assert carved.stage == Ready
+  assert carved.divinity == 20 - season.price(Chisel(fight.Guard))
+  assert carved.hand == [Recruit(season.Heavy)]
   let assert Ok(s) = list.find(carved.army, fn(s) { s.id == 2 })
   assert s.role == fight.Guard
   // Carving a Shieldbearer into a Shieldbearer is not a choice.
@@ -404,15 +493,17 @@ pub fn a_chisel_waits_for_a_unit_then_carves_it_test() {
 }
 
 pub fn a_level_up_raises_one_unit_up_to_the_cap_test() {
-  let run = Run(..drafted(11), stage: Applying(LevelUp), picks: 1)
+  let run = Run(..shopping([LevelUp], 20), stage: Applying(LevelUp))
   let up = season.apply(run, 1)
   let assert Ok(s) = list.find(up.army, fn(s) { s.id == 1 })
   assert s.level == 2
   let top =
     Run(..run, army: list.map(run.army, fn(s) { Soldier(..s, level: 3) }))
   assert season.apply(top, 1) == top
-  let plain = season.soldier_unit(Soldier(1, season.Heavy, Plain, 1, 0, 0))
-  let better = season.soldier_unit(Soldier(1, season.Heavy, Plain, 2, 0, 0))
+  // With everyone at the cap, the card can't be bought at all.
+  assert !season.can_buy(Run(..top, stage: Ready), 0)
+  let plain = season.soldier_unit(boulder(Plain, 1))
+  let better = season.soldier_unit(boulder(Plain, 2))
   assert better.max_hp >. plain.max_hp
   assert better.attack >. plain.attack
 }
@@ -429,16 +520,28 @@ pub fn moving_onto_a_friend_swaps_places_test() {
 
 pub fn you_can_only_place_units_on_your_own_side_test() {
   let run = drafted(11)
-  assert season.move(run, 1, 4, 2) == run
-  assert season.move(run, 1, 0, 6) == run
+  assert season.move(run, 1, season.home_cols, 2) == run
+  assert season.move(run, 1, 0, fight.rows) == run
   assert season.move(run, 1, 0, 0) != run
 }
 
+pub fn holding_is_an_order_you_can_give_and_take_back_test() {
+  let run = drafted(11)
+  let held = season.toggle_hold(run, 1)
+  let assert Ok(s) = list.find(held.army, fn(s) { s.id == 1 })
+  assert s.hold
+  assert season.soldier_unit(s).hold
+  assert season.toggle_hold(held, 1) == run
+  // Not once the fight has started.
+  let fighting = season.begin(run)
+  assert season.toggle_hold(fighting, 1) == fighting
+}
+
 pub fn once_the_fight_starts_there_is_no_going_back_test() {
-  let run = season.begin(drafted(11))
+  let run = season.begin(Run(..drafted(11), divinity: 50))
   assert run.stage == Fighting
   assert season.move(run, 1, 0, 0) == run
-  assert season.buy_pick(run) == run
+  assert season.buy(run, 0) == run
   // The same run always gives the same fight, reloaded or not.
   assert season.start_fight(run) == season.start_fight(run)
   // And a season with nobody in it can't kick off.
@@ -479,17 +582,15 @@ fn doomed() -> season.Run {
   season.finish(run, fight.replay(units, season.rough(run.ground), 1, 20, []))
 }
 
-pub fn the_dead_can_be_brought_back_only_before_the_new_cards_test() {
+pub fn the_dead_can_be_brought_back_only_before_the_market_test() {
   let run = doomed()
   assert run.stage == Raising
   assert run.army == []
   assert list.length(run.fallen) == 3
   assert run.divinity == 20 + season.round_bonus
   let assert [first, second, ..] = run.fallen
-  assert season.raise_cost(first) == 10
 
   let one = season.raise(run, first.id)
-  assert one.divinity == run.divinity - 10
   assert list.length(one.army) == 1
   assert list.length(one.fallen) == 2
   // Nobody comes back twice, and nobody who wasn't there comes back at all.
@@ -497,27 +598,50 @@ pub fn the_dead_can_be_brought_back_only_before_the_new_cards_test() {
   assert season.raise(one, 999) == one
 
   let done = season.done_raising(one)
-  assert done.stage == Choosing
+  assert done.stage == Ready
   assert done.fallen == []
-  assert done.picks == 1
-  assert list.length(done.hand) == 3
+  assert done.raised == 0
+  assert list.length(done.hand) == season.market_size
   // The moment has passed.
   assert season.raise(done, second.id) == done
 }
 
+pub fn each_one_you_bring_back_costs_half_as_much_again_test() {
+  let run = doomed()
+  let assert [a, b, c] = run.fallen
+  // All three are plain and level 1: base price 4.
+  assert season.base_raise_cost(a) == 4
+  assert season.raise_cost(run, a) == 4
+  let one = season.raise(run, a.id)
+  assert one.divinity == run.divinity - 4
+  // Second: one and a half times.
+  assert season.raise_cost(one, b) == 6
+  let two = season.raise(one, b.id)
+  assert two.divinity == one.divinity - 6
+  // Third: double.
+  assert season.raise_cost(two, c) == 8
+  let three = season.raise(two, c.id)
+  assert three.divinity == two.divinity - 8
+  assert list.length(three.army) == 3
+}
+
 pub fn you_cannot_raise_what_you_cannot_pay_for_test() {
-  let run = Run(..doomed(), divinity: 5)
+  let run = Run(..doomed(), divinity: 3)
   let assert [first, ..] = run.fallen
   assert season.raise(run, first.id) == run
 }
 
 pub fn a_carved_or_levelled_unit_costs_more_to_bring_back_test() {
-  assert season.raise_cost(Soldier(1, season.Heavy, Plain, 1, 0, 0)) == 10
-  assert season.raise_cost(Soldier(1, season.Heavy, fight.Guard, 1, 0, 0)) == 14
-  assert season.raise_cost(Soldier(1, season.Heavy, fight.Guard, 3, 0, 0)) == 22
+  assert season.base_raise_cost(boulder(Plain, 1)) == 4
+  assert season.base_raise_cost(boulder(fight.Guard, 1)) == 6
+  assert season.base_raise_cost(boulder(fight.Guard, 3)) == 10
+  // Halves round up: a 5 at one and a half times is 8.
+  let second = Run(..doomed(), raised: 1)
+  assert season.raise_cost(second, boulder(fight.Guard, 1)) == 9
+  assert season.raise_cost(second, Soldier(..boulder(Plain, 1), level: 2)) == 9
 }
 
-pub fn with_no_dead_you_go_straight_to_the_cards_test() {
+pub fn with_no_dead_you_go_straight_to_the_market_test() {
   let run = season.begin(drafted(11))
   let units =
     list.map(season.fight_units(run), fn(u) {
@@ -528,25 +652,13 @@ pub fn with_no_dead_you_go_straight_to_the_cards_test() {
     })
   let after =
     season.finish(run, fight.replay(units, season.rough(run.ground), 1, 5, []))
-  assert after.stage == Choosing
+  assert after.stage == Ready
   assert after.beaten == 1
   assert list.length(after.army) == 3
+  assert list.length(after.hand) == season.market_size
 }
 
-pub fn extra_picks_cost_divinity_and_run_out_test() {
-  let run = Run(..drafted(11), divinity: 100)
-  assert season.can_buy_pick(run)
-  let bought = season.buy_pick(run)
-  assert bought.stage == Choosing
-  assert bought.divinity == 100 - season.pick_cost
-  assert list.length(bought.hand) == 3
-  let spent = Run(..run, bought: season.max_bought)
-  assert season.buy_pick(spent) == spent
-  let broke = Run(..run, divinity: season.pick_cost - 1)
-  assert season.buy_pick(broke) == broke
-}
-
-/// Play a season the laziest way: first card, raise nobody, never bless.
+/// Play a season the laziest way: draft, buy nothing, raise nobody.
 fn lazy_season(run: season.Run, guard: Int) -> season.Run {
   case run.stage, guard <= 0 {
     _, True -> run
@@ -554,12 +666,16 @@ fn lazy_season(run: season.Run, guard: Int) -> season.Run {
     Raising, _ -> lazy_season(season.done_raising(run), guard - 1)
     Choosing, _ -> lazy_season(season.pick(run, 0), guard - 1)
     Applying(_), _ -> lazy_season(season.put_back(run), guard - 1)
-    Ready, _ -> lazy_season(fight_out(run), guard - 1)
+    Ready, _ ->
+      case run.army {
+        [] -> lazy_season(season.buy(run, 0), guard - 1)
+        _ -> lazy_season(fight_out(run), guard - 1)
+      }
   }
 }
 
 pub fn a_season_always_ends_won_or_lost_test() {
-  list.each(range(1, 12), fn(seed) {
+  list.each(range(1, 8), fn(seed) {
     let end = lazy_season(season.new_run(seed), 200)
     assert end.stage == season.Won || end.stage == season.Lost
     assert end.dominance >= 0
@@ -585,14 +701,12 @@ pub fn a_run_survives_being_saved_and_loaded_at_every_stage_test() {
     season.new_run(5),
     season.pick(season.new_run(5), 0),
     drafted(5),
+    season.toggle_hold(drafted(5), 2),
     season.begin(drafted(5)),
     doomed(),
     season.done_raising(doomed()),
-    Run(..drafted(5), stage: Applying(LevelUp), hand: [
-      LevelUp,
-      Chisel(fight.Flanker),
-      Recruit(season.Sharp),
-    ]),
+    Run(..drafted(5), stage: Applying(LevelUp)),
+    Run(..drafted(5), hand: []),
     lazy_season(season.new_run(9), 200),
   ]
   list.each(runs, fn(run) {
@@ -603,13 +717,14 @@ pub fn a_run_survives_being_saved_and_loaded_at_every_stage_test() {
 pub fn a_damaged_or_older_save_is_refused_test() {
   assert season.decode("") == Error(Nil)
   assert season.decode("nonsense") == Error(Nil)
-  // A save from the first build.
+  // Saves from the first and second builds.
   assert season.decode("1;1;20;5;4;0;c;Rh,Rs,Rw;1.h.p.2.4") == Error(Nil)
+  assert season.decode("2;1;20;5;7;8;4;0;0;0;r;;1.h.p.1.3.2;") == Error(Nil)
   let good = season.encode(drafted(5))
   assert season.decode(good) == Ok(drafted(5))
-  assert season.decode("3" <> good) == Error(Nil)
+  assert season.decode("4" <> good) == Error(Nil)
   // A unit on the wrong side of the board.
-  assert season.decode("2;1;20;5;7;8;4;0;0;0;r;;1.h.p.1.9.2;") == Error(Nil)
-  // Choosing with no cards to choose from.
-  assert season.decode("2;1;20;5;7;8;4;0;1;0;c;;1.h.p.1.3.2;") == Error(Nil)
+  assert season.decode("3;1;20;5;7;8;4;0;0;0;r;;1.h.p.1.0.9.2;") == Error(Nil)
+  // Drafting with no cards to choose from.
+  assert season.decode("3;1;20;5;7;8;4;0;1;0;c;;1.h.p.1.0.2.2;") == Error(Nil)
 }

@@ -127,6 +127,48 @@ takes 14 to 15 of the 20 Dominance on average. Forty seasons is a small
 sample, and no bot moves its stone men to cover the paths, which is the
 thing a person would do.
 
+## What the third build changes
+
+David's notes after playing the second build, all built:
+
+- **Resurrection is cheaper and scales.** A plain stone man costs 4 to bring
+  back, 2 more if he's carved and 2 more for each level. The first one you
+  raise in a round is at that price, the second at one and a half times, the
+  third at double, and so on.
+- **A market, where every card has a price.** After the draft, each round
+  puts five cards on sale and you buy as many as you can pay for. There is
+  no free card after the draft. A card that is new that round is always on
+  sale.
+
+  | Card | Price |
+  | --- | --- |
+  | Pebble | 7 |
+  | Flint, Boulder | 8 |
+  | Shieldbearer chisel | 6 |
+  | Slinger chisel | 8 |
+  | Stalker chisel | 9 |
+  | Promotion | 10 |
+
+- **The round bonus is 8**, up from 5, so finishing a round always pays for
+  somebody.
+- **A bigger board with more no man's land.** 14 squares by 7. Your side is
+  3 columns, no man's land is 8, theirs is 3. On a big screen the board is
+  one and a half times the size it was. The fight limit is 60 seconds.
+- **Six shapes of ground**, picked by the seed: two edge paths only; edges
+  plus a winding middle; two winding paths; two with a crossing between
+  them; a two-wide road plus one edge; three paths joined by a crossing.
+- **Hold your ground.** Double-tap a stone man and he waits where he is,
+  wearing a small shield. He never advances, fights whatever reaches him,
+  and takes 15% less damage.
+- **Fight speed is remembered** between rounds and between visits.
+
+**What the balance run says now.** Thirty seasons each. A hoarder who never
+blesses wins 77%. A spender who blesses twice a fight wins 53%. Doing
+nothing wins 0%. Cheaper resurrection has put hoarding back in front, as it
+was before the second build's repricing. That is the direct cost of making
+the dead cheap, and the next thing to tune if it plays that way for a
+person. The bots still never reposition and never use hold.
+
 ## What changes in this draft
 
 David's eight notes, in his order. Each one is expanded in its own section
