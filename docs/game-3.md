@@ -5,7 +5,9 @@ draft of the plan. It takes in what David saw when he played that build. The
 changes below are not built yet.
 
 - [Feedback loop 1](game-3-feedback-1.md) was on the first draft.
-- [Feedback loop 2](game-3-feedback-2.md) is the red team on this draft.
+- [Feedback loop 2](game-3-feedback-2.md) is the red team on this draft, as
+  it stood before David's note on resurrection. That note is now in sections
+  4 and 5. The rest of loop 2 has not been taken in yet.
 
 "Stone men vs the League of Chickens" is a placeholder title, not a decision.
 
@@ -23,10 +25,13 @@ In order of authority:
 3. **David's notes after playing the first build.** Eight changes, listed in
    [What changes in this draft](#what-changes-in-this-draft). Where they
    disagree with anything older in this file, they win.
-4. **The generated plan**,
+4. **David's note after feedback loop 2.** Divinity can be spent to resurrect
+   units. Only at the end of a round, before the new cards. Divinity carries
+   over, and there is a small bonus for completing each round.
+5. **The generated plan**,
    [Yin_Yang_Stone_Men_Autobattler_GDD.pdf](Yin_Yang_Stone_Men_Autobattler_GDD.pdf).
    A parts bin.
-5. **Suggestions**, marked _Suggestion_. Proposals to argue with, not
+6. **Suggestions**, marked _Suggestion_. Proposals to argue with, not
    decisions.
 
 The long-term goal sits behind all of it: a card game about a software
@@ -40,8 +45,8 @@ men you chose. On the other, a league of chickens. Between them, no man's
 land, with only a few ways through, and the ways through are different every
 round. You draft your stone men, place them against the paths, and they fight
 on their own. Every chicken that dies pays you Divinity. Spend it now to
-bless the ground, or keep it and draw more cards next round. Stone men who
-die stay dead.
+bless the ground, or keep it to raise your dead and draw more cards. Stone
+men who die stay dead, unless you pay to bring them back.
 
 ## What the first build is
 
@@ -71,10 +76,12 @@ below.
    change every round, so repositioning matters.
 3. **Start with nothing, then draft.** At round 0 you have no units. You get
    three rounds of picking, one card from three each time.
-4. **The dead stay dead.** Only units alive at the end of a round are there
-   for the next one.
-5. **Divinity buys picks.** Divinity left at the end of a round decides how
-   many rounds of card selection you get.
+4. **The dead stay dead, unless you pay.** Only units alive at the end of a
+   round are there for the next one. Divinity can bring the dead back, at
+   the end of the round and nowhere else.
+5. **Divinity carries over and buys things.** It resurrects, it buys card
+   picks, and what's left comes with you. Each round you complete pays a
+   small bonus.
 6. **New card types every round.** Not one big change at fixture 4.
 7. **Attack animation, no circles.**
 8. **Divinity scales with unit levels.**
@@ -144,50 +151,80 @@ You begin the season with no stone men at all.
   time.
 - Then fixture 1.
 
-### 4. The dead stay dead
+### 4. The dead stay dead, unless you pay
 
-A stone man who dies in a fight is gone for the rest of the season. Only the
-ones standing at the final whistle go on to the next round.
+A stone man who dies in a fight is gone. Only the ones standing at the final
+whistle go on to the next round.
 
-_Suggestion:_ survivors are healed in full between rounds. Otherwise you'd
-carry a row of nearly dead stone men into a fight they can't win.
+**Resurrection.** At the end of the round, before the new cards, you can
+spend Divinity to bring a dead stone man back. This is the only moment you
+can do it. Not during the fight, and not once you've started picking cards.
 
-**The risk to watch.** This is a spiral. Lose stone men, so the next fight is
-harder, so you lose more. The first build doesn't have it, because everyone
-comes back. Two things push against it:
+_Suggestion:_
 
-- Card picks top the army back up (see 5).
-- _Suggestion:_ a floor. If you start a round with fewer than three stone
-  men, the gods deal you extra picks until you've had the chance to reach
-  three. Call it pity. It stops a bad round ending the season one fight
-  before the scoreboard says so.
+- Only stone men who died in the fight just finished can come back. Walk
+  past them and they are gone for good.
+- A resurrected stone man comes back whole: full health, same build, same
+  carving, same level.
+- The price follows what you're getting back. A plain stone man costs 6. Add
+  3 if he's carved, and 3 for each level above the first.
+- Survivors are healed in full between rounds, for nothing.
 
-### 5. Divinity buys picks
+**What this does to the spiral.** Feedback loop 2 measured permanent death on
+the first build's numbers and found it brutal: a careful player wiped out in
+59% of fixture 6s. Resurrection is the way back. A bad round now costs you
+Divinity, not the season, as long as you kept some.
+
+_Suggestion:_ the pity rule from the earlier version of this section goes.
+It was there to stop one bad round ending the season, and resurrection does
+that job with a decision attached. If the balance run says otherwise, it
+comes back.
+
+### 5. Divinity carries over, and buys things
 
 This reverses the second draft, where cards were free and unspent Divinity
 drained away.
 
-Now Divinity has two jobs, and they pull against each other:
+Divinity is now a purse you carry all season. It comes in two ways and goes
+out three.
 
-- **Spend it during the fight** on Blessed Ground, to keep stone men alive.
-- **Keep it** and get more card picks before the next round.
+**In**
+
+- Dead chickens, during the fight. See 8.
+- A small bonus for completing each round. _Suggestion:_ 5, win or lose, as
+  long as you still hold some World Dominance.
+
+**Out**
+
+| When | What | Cost |
+| --- | --- | --- |
+| During the fight | Blessed Ground | 5, then 8, then 11 within one fight |
+| End of the round, first | Resurrect a stone man | 6 and up. See 4 |
+| End of the round, second | Extra card picks | _Suggestion:_ 8 each |
+
+Whatever you don't spend comes with you into the next round.
 
 _Suggestion:_
 
-- Every round gives you one pick for free.
-- Each 8 Divinity you finish the fight with buys one more pick, up to four
-  picks in a round.
-- Each pick is one card from three, the same as the draft.
-- Divinity you don't turn into picks is gone. Nothing carries over.
-- You still start every fight with 5, enough for one blessing.
+- Every round still gives you one pick for free.
+- Extra picks are bought, one at a time, up to three more. Buying one spends
+  the Divinity. David's earlier note said the Divinity left at the end
+  "determines" how many picks you get. With a purse that carries over, this
+  draft reads that as buying them, so the same Divinity isn't counted twice.
+- The season starts with 5 Divinity. The bonus for each round replaces the 5
+  the first build hands you at the start of every fight.
 
-The numbers are there to be argued with. The balance run sets them.
+**The order matters.** Dead first, then cards. You decide who to bring back
+before you see what the gods are offering. That is where the tension is: the
+Shieldbearer you know, or a card you haven't seen.
 
-**The second risk to watch.** This one runs the other way to the spiral in
-4, and they stack. A fight that goes well leaves you with living stone men
-and spare Divinity, so more picks. A fight that goes badly leaves you with
-neither. The free pick and the pity rule are the floor. Whether that's enough
-is the first thing to measure.
+**What carrying over changes.** In the first build every fight asked one
+question: bless now or wait? Now every Divinity spent on a blessing is one
+not spent on a stone man or a card, and a round you win easily pays for the
+round you don't. It also means you can hoard. Feedback loop 2 found that at 8
+a pick, a player who never blesses buys three picks a round. Carrying over
+makes that worse unless the prices are right, so the balance run needs a
+hoarder as well as a spender before any number here is trusted.
 
 ### 6. New card types every round
 
@@ -268,21 +305,23 @@ first open question below.
 2. **Prepare.** See this round's flock and this round's paths. Place your
    stone men on your side.
 3. **Fight.** They fight on their own. Dead chickens pay Divinity. Tap to
-   bless the ground. Dead stone men are gone for good.
+   bless the ground.
 4. **Result.** Every chicken left alive takes some of your World Dominance.
-5. **Picks.** One free, plus one for each 8 Divinity you kept. This round's
-   new card type is in the deck.
-6. **Next fixture.** The game saves. Back to Prepare.
+   You're paid the bonus for completing the round.
+5. **Resurrect.** Spend Divinity to bring back any of the stone men who just
+   died. Skip one and he's gone for good.
+6. **Picks.** One free. Buy more with Divinity if you want them. This
+   round's new card type is in the deck.
+7. **Next fixture.** What's left of your Divinity comes with you. The game
+   saves. Back to Prepare.
 
-Six fixtures. Hit 0 Dominance and the chickens own the world. Lose every
-stone man and the pity rule deals you back in.
+Six fixtures. Hit 0 Dominance and the chickens own the world.
 
 ## What stays from the first build
 
 - One god, six fixtures, about five minutes.
 - Blessed Ground: a 3 by 3 patch for 4 seconds, 50% more damage dealt and
   half taken, costing 5, then 8, then 11.
-- You start each fight with 5 Divinity.
 - The seeded, replayable fight on a fixed tick with a hard time limit.
 - Theme as data. No rule mentions stone or chickens.
 - World Dominance, the saved run, the renamed world when you lose.
@@ -334,10 +373,18 @@ New in this draft, for David:
   draft says each chicken pays by its own level. See 8.
 - **Sideways only, or both ways up?** This draft says both.
 - **Are survivors healed between rounds?** This draft says yes, in full.
-- **Is there a pity rule?** This draft says yes: you always get the chance to
-  reach three stone men.
-- **How much Divinity buys a pick, and how many picks at most?** This draft
-  says 8, and four.
+- **What does resurrection cost?** This draft says 6 for a plain stone man,
+  3 more if he's carved and 3 more for each level.
+- **Can you bring back someone who died rounds ago?** This draft says no:
+  only the ones who died in the fight just finished.
+- **How big is the bonus for completing a round, and do you get it if the
+  chickens won the fight?** This draft says 5, and yes.
+- **Are extra picks bought, or counted from what you hold?** This draft says
+  bought, at 8 each, up to three more.
+- **Does the pity rule go** now there's resurrection? This draft says yes.
+- **What happens if every stone man dies and you can't afford any of them?**
+  You still have the free pick, so you'd fight the next round with one stone
+  man. Nothing in this draft stops that.
 - **Which new card comes when?** The table in 6 is a first guess.
 - **Is "Era" still a word in the game** now the rules change every round?
 
