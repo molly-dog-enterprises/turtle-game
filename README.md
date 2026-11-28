@@ -72,6 +72,39 @@ the right, two buttons on the left, a 160×144 four-shade screen.
 The music is an original 8-bit garage stomp synthesised in the browser
 (`call-me-the-hunter/music.js`) — no audio files. Toggle it with the ♪ pill.
 
+## Stone men vs the League of Chickens
+
+The third game: a five-minute auto-battler. You are a god, your army is small
+stone men, and a league of chickens wants the world. The title is a
+placeholder. The brief is in `docs/game-3.md`.
+
+- Before each of six fixtures you pick one of three cards, place your stone
+  men on the bottom half of the grid and press Fight.
+- They fight on their own. Every chicken that dies pays you Divinity. Tap a
+  square to bless it and its neighbours for 4 seconds: stone men on blessed
+  ground deal 50% more damage and take half. Blessings cost 5, then 8, then
+  11.
+- Every chicken left standing takes World Dominance. Hit zero and the
+  chickens rename the world until you win a season.
+- From fixture 4 the gods change the rules: chisels, chicks and roosters.
+
+The rules are in `league-of-chickens/src/` (`fight.gleam` is the seeded
+fight, `season.gleam` is the cards and the six fixtures). Every name and line
+of copy is in `league-of-chickens/theme.js`. This is the first game with
+tests and a headless balance run:
+
+```sh
+cd league-of-chickens
+gleam test                 # 26 tests
+gleam build && node sim.mjs 300   # play 300 seasons with no screen
+rm -rf js && cp -R build/dev/javascript js
+rm -rf js/fingerprint js/gleeunit js/*/_gleam_artefacts js/league/league_test.mjs js/league/gleam@@*
+find js -name '*.erl' -delete
+```
+
+`shared/kit.js` holds the storage, speech and frame-loop code. Game 3 uses
+it; games 1 and 2 still carry their own copies.
+
 ## Repo layout
 
 | Path                    | What it is                                              |

@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no"
+    />
+    <title>Stone men vs the League of Chickens</title>
+    <meta
+      name="description"
+      content="You are a god. Your army is small stone men. A league of chickens wants the world. A five-minute auto-battler."
+    />
+    <link rel="stylesheet" href="./style.css" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🗿</text></svg>"
+    />
+  </head>
+  <body>
+    <main class="game" id="game">
+      <header class="hud">
+        <div class="hud-top">
+          <span class="fixture" id="fixture"></span>
+          <span class="hud-links">
+            <button id="sound" class="link" type="button" aria-pressed="true">🔊</button>
+            <a class="link" href="../">◂ games</a>
+          </span>
+        </div>
+        <div class="flock" id="flock"></div>
+        <div class="meters">
+          <div class="meter" title="World Dominance">
+            <span class="meter-label">🌍 Dominance</span>
+            <span class="bar"><i id="dominance-bar"></i></span>
+            <b id="dominance"></b>
+          </div>
+          <div class="divinity" id="divinity-pill">
+            ✨ <b id="divinity">0</b>
+            <small id="cost"></small>
+          </div>
+        </div>
+      </header>
+
+      <div class="board-wrap">
+        <canvas id="board" aria-label="The battlefield"></canvas>
+        <div class="clock" id="clock" hidden></div>
+      </div>
+
+      <div class="turtle" id="turtle" aria-hidden="true">
+        <span>the world rides on</span> <i>🐢</i>
+      </div>
+
+      <section class="panel" id="panel" aria-live="polite"></section>
+    </main>
+
+    <div class="overlay" id="overlay" hidden></div>
+
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

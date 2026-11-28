@@ -1,0 +1,10 @@
+name = "league"
+version = "0.1.0"
+target = "javascript"
+description = "Stone men vs the League of Chickens: auto-battler rules, compiled to JavaScript"
+
+[dependencies]
+gleam_stdlib = ">= 0.44.0 and < 2.0.0"
+
+[dev-dependencies]
+gleeunit = ">= 1.0.0 and < 2.0.0"
